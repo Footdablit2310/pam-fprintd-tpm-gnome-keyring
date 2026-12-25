@@ -113,6 +113,9 @@ existing account, password, and session rules.
 - A successful fingerprint login makes the keyring password available to the
   PAM stack and the user's session, as required for automatic unlocking.
 
+## Possible Problems
+- If using a APT/RPM install then confirm if it is actually linked to the user, using `fprintd-tpm-seal <username>`
+
 ## License
 
 GNU General Public License v2.0 only. See [LICENSE](LICENSE).
