@@ -72,14 +72,8 @@ gcc -fPIC -shared -Wall -Wextra -Werror -O2 "$SRC_FILE" -o "$OUT_SO" -lpam
 chmod 0755 "$OUT_SO"
 chown root:root "$OUT_SO"
 
-# Normal package upgrades must not reopen first-time setup. An explicit
-# --configure invocation is reserved for adding/configuring another account.
-if (( FORCE_CONFIGURE == 0 )) && has_credential; then
-    enable_pam_integration
-    echo "An existing TPM keyring credential was found; setup is already complete."
-    exit 0
-fi
-
+# Interactive upgrades deliberately offer the selected account an explicit
+# overwrite choice. Non-interactive package hooks preserve existing credentials.
 # A package manager may run this without a terminal. In that case, retain
 # integration for already-configured users, but never invent a password.
 if ! { exec 3<>/dev/tty; } 2>/dev/null; then
@@ -164,7 +158,22 @@ if [[ "$SELECTION" =~ ^[0-9]+$ ]]; then
     printf '\nConfiguring GNOME Login Keyring for %s.\n' "$TARGET_USER" >&3
 
     if has_user_credential "$TARGET_USER"; then
-        echo "A TPM credential already exists for $TARGET_USER; it will be preserved." >&3
+        printf 'A TPM credential already exists for %s. Overwrite it with a newly verified credential? [y/N] ' "$TARGET_USER" >&3
+        OVERWRITE_ANSWER=""
+        IFS= read -r OVERWRITE_ANSWER <&3 || OVERWRITE_ANSWER=""
+        case "$OVERWRITE_ANSWER" in
+            y|Y|yes|YES)
+                echo "The existing credential will be replaced only after password verification and TPM encryption succeed." >&3
+                if ! "$SEAL_TOOL" --overwrite "$TARGET_USER" <&3 >&3 2>&3; then
+                    echo "Credential replacement failed; the previous credential has been preserved." >&3
+                    exec 3>&-
+                    exit 1
+                fi
+                ;;
+            *)
+                echo "Existing credential preserved. Setup remains complete for $TARGET_USER." >&3
+                ;;
+        esac
     else
         echo "You will be prompted securely for that user's GNOME Login Keyring password." >&3
         if ! "$SEAL_TOOL" "$TARGET_USER" <&3 >&3 2>&3; then
