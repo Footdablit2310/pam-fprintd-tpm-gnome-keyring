@@ -108,19 +108,46 @@ jobs:
           KEY_ID=$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "sec" { print $5; exit }')
           test -n "${KEY_ID}"
 
-          mkdir -p gh-pages/apt/pool/main gh-pages/apt/dists/stable/main/binary-amd64
+          mkdir -p gh-pages/apt/pool/main gh-pages/apt/dists/stable/main
           cp pam-fprintd-tpm-gnome-keyring_*.deb gh-pages/apt/pool/main/
           (
+            set -euo pipefail
             cd gh-pages/apt
-            dpkg-scanpackages --arch all pool/ > dists/stable/main/binary-amd64/Packages
-            gzip -kf dists/stable/main/binary-amd64/Packages
+
+            # This package is Architecture: all, so publish the same package
+            # index for every Debian architecture whose OS is Linux. The
+            # architecture names come from dpkg's own architecture database.
+            SUPPORTED_ARCHES=()
+            while IFS= read -r ARCH; do
+              [[ "$ARCH" == "all" ]] && continue
+              ARCH_OS="$(dpkg-architecture -a "$ARCH" -q DEB_HOST_ARCH_OS 2>/dev/null || true)"
+              if [[ "$ARCH_OS" == "linux" ]]; then
+                SUPPORTED_ARCHES+=("$ARCH")
+              fi
+            done < <(dpkg-architecture -L)
+
+            if [[ ${#SUPPORTED_ARCHES[@]} -eq 0 ]]; then
+              echo "No supported Debian Linux architectures were found." >&2
+              exit 1
+            fi
+
+            for ARCH in "${SUPPORTED_ARCHES[@]}"; do
+              INDEX_DIR="dists/stable/main/binary-${ARCH}"
+              mkdir -p "$INDEX_DIR"
+              dpkg-scanpackages --arch all pool/ > "$INDEX_DIR/Packages"
+              gzip -kf "$INDEX_DIR/Packages"
+            done
+
+            ARCH_LIST="${SUPPORTED_ARCHES[*]}"
+            echo "Publishing APT indexes for: ${ARCH_LIST}"
+
             cd dists/stable
             apt-ftparchive \
               -o APT::FTPArchive::Release::Origin="Footdablit2310" \
               -o APT::FTPArchive::Release::Label="pam-fprintd-tpm-gnome-keyring" \
               -o APT::FTPArchive::Release::Suite="stable" \
               -o APT::FTPArchive::Release::Codename="stable" \
-              -o APT::FTPArchive::Release::Architectures="amd64" \
+              -o APT::FTPArchive::Release::Architectures="${ARCH_LIST}" \
               -o APT::FTPArchive::Release::Components="main" \
               release . > Release
             printf '%s\n' "${GPG_PASSPHRASE}" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
