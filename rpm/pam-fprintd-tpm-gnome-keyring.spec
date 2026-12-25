@@ -23,7 +23,7 @@ install -m 0755 %{_sourcedir}/fprintd-tpm-unlock %{buildroot}/usr/local/bin/
 install -m 0755 %{_sourcedir}/pam-fprintd-tpm-gnome-keyring-install %{buildroot}/usr/local/bin/
 
 %post
-/usr/local/bin/pam-fprintd-tpm-gnome-keyring-install || :
+/usr/local/bin/pam-fprintd-tpm-gnome-keyring-install
 
 %preun
 if [ "$1" -eq 0 ]; then
