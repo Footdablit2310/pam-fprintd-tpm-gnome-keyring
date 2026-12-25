@@ -91,12 +91,8 @@ jobs:
             pam-fprintd-tpm-gnome-keyring-*.rpm
             pam-fprintd-tpm-gnome-keyring-*-any.pkg.tar.zst
 
-      - name: Check out package repository branch
-        uses: actions/checkout@v4
-        continue-on-error: true
-        with:
-          ref: gh-pages
-          path: gh-pages
+      - name: Prepare package repository directory
+        run: mkdir -p gh-pages
 
       - name: Generate signed APT and RPM repositories
         env:
@@ -106,6 +102,14 @@ jobs:
           set -euo pipefail
           if [ -z "${GPG_PRIVATE_KEY}" ]; then
             echo "GPG_PRIVATE_KEY repository secret is required to publish signed package repositories." >&2
+            exit 1
+          fi
+          if [ -z "${GPG_PRIVATE_KEY}" ]; then
+            echo "GPG_PRIVATE_KEY is empty. Add the armored private-key export as a repository Actions secret." >&2
+            exit 1
+          fi
+          if [[ "${GPG_PRIVATE_KEY}" != *"-----BEGIN PGP PRIVATE KEY BLOCK-----"* ]]; then
+            echo "GPG_PRIVATE_KEY does not contain an armored OpenPGP private-key block. Re-export with: gpg --armor --export-secret-keys KEY_ID" >&2
             exit 1
           fi
           printf '%s\n' "${GPG_PRIVATE_KEY}" | gpg --batch --import
@@ -146,3 +150,4 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./gh-pages
+          keep_files: true
