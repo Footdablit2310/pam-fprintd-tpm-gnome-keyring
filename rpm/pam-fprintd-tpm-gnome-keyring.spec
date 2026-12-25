@@ -19,6 +19,7 @@ mkdir -p %{buildroot}/usr/src/%{name}
 mkdir -p %{buildroot}/usr/local/bin
 install -m 0644 %{_sourcedir}/pam_fprintd_tpm_gnome_keyring.c %{buildroot}/usr/src/%{name}/
 install -m 0755 %{_sourcedir}/fprintd-tpm-seal %{buildroot}/usr/local/bin/
+install -m 0755 %{_sourcedir}/fprintd-tpm-unlock %{buildroot}/usr/local/bin/
 
 %post
 set -e
@@ -72,3 +73,4 @@ fi
 %files
 /usr/src/%{name}/pam_fprintd_tpm_gnome_keyring.c
 /usr/local/bin/fprintd-tpm-seal
+/usr/local/bin/fprintd-tpm-unlock
