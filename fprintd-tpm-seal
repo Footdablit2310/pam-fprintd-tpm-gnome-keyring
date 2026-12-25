@@ -9,7 +9,16 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
+OVERWRITE=0
+if [ "${1:-}" = "--overwrite" ]; then
+    OVERWRITE=1
+    shift
+fi
 TARGET_USER="${1:-}"
+if [ "$#" -ne 1 ]; then
+    echo "Usage: fprintd-tpm-seal [--overwrite] <username>" >&2
+    exit 2
+fi
 case "$TARGET_USER" in
     ""|*[!A-Za-z0-9_-]*)
         echo "Error: specify a valid local account." >&2
@@ -29,9 +38,9 @@ esac
 
 CRED_DIR="/etc/credstore.encrypted"
 CRED_FILE="$CRED_DIR/fprintd-gnome-keyring-$TARGET_USER.cred"
-if [ -e "$CRED_FILE" ]; then
-    echo "A TPM credential is already configured for this account; it was left unchanged."
-    exit 0
+if [ -e "$CRED_FILE" ] && [ "$OVERWRITE" -ne 1 ]; then
+    echo "A TPM credential already exists. Use --overwrite only after confirming replacement." >&2
+    exit 1
 fi
 
 RUNTIME_DIR="/run/user/$TARGET_UID"
@@ -188,9 +197,16 @@ unset PASSWORD
 
 chmod 0600 "$CRED_TMP"
 chown root:root "$CRED_TMP"
-mv -n "$CRED_TMP" "$CRED_FILE"
-if [ -e "$CRED_TMP" ]; then
-    echo "Error: a credential appeared during setup; the existing file was preserved." >&2
-    exit 1
+if [ "$OVERWRITE" -eq 1 ]; then
+    # The temporary file is complete, root-owned and mode 0600 at this point.
+    # rename(2) via mv replaces the old credential atomically on this filesystem.
+    mv -f "$CRED_TMP" "$CRED_FILE"
+else
+    # Refuse a late-arriving destination rather than replacing it accidentally.
+    mv -n "$CRED_TMP" "$CRED_FILE"
+    if [ -e "$CRED_TMP" ]; then
+        echo "Error: a credential appeared during setup; the existing file was preserved." >&2
+        exit 1
+    fi
 fi
 echo "TPM keyring setup completed for $TARGET_USER."
