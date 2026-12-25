@@ -146,7 +146,9 @@ if [[ "$SELECTION" =~ ^[0-9]+$ ]]; then
     else
         echo "You will be prompted securely for that user's GNOME Login Keyring password." >&3
         if ! "$SEAL_TOOL" "$TARGET_USER" <&3 >&3 2>&3; then
-            echo "TPM keyring setup did not complete for $TARGET_USER." >&3
+            echo "TPM keyring setup failed for $TARGET_USER; package setup is being aborted." >&3
+            exec 3>&-
+            exit 1
         fi
     fi
 fi
