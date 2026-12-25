@@ -46,8 +46,7 @@ jobs:
           ROOT="build-arch/pkg"
           mkdir -p "${ROOT}/usr/src/${PKG}" "${ROOT}/usr/local/bin"
           install -m 0644 pam_fprintd_tpm_gnome_keyring.c "${ROOT}/usr/src/${PKG}/"
-          install -m 0755 fprintd-tpm-seal "${ROOT}/usr/local/bin/"
-          install -m 0755 fprintd-tpm-unlock "${ROOT}/usr/local/bin/"
+          install -m 0755 fprintd-tpm-seal fprintd-tpm-unlock pam-fprintd-tpm-gnome-keyring-install "${ROOT}/usr/local/bin/"
           install -m 0644 arch/pam-fprintd-tpm-gnome-keyring.install "${ROOT}/.INSTALL"
           cat > "${ROOT}/.PKGINFO" <<EOF
           pkgname = ${PKG}
@@ -114,10 +113,6 @@ jobs:
           (
             set -euo pipefail
             cd gh-pages/apt
-
-            # This package is Architecture: all, so publish the same package
-            # index for every Debian architecture whose OS is Linux. The
-            # architecture names come from dpkg's own architecture database.
             SUPPORTED_ARCHES=()
             while IFS= read -r ARCH; do
               [[ "$ARCH" == "all" ]] && continue
@@ -126,22 +121,18 @@ jobs:
                 SUPPORTED_ARCHES+=("$ARCH")
               fi
             done < <(dpkg-architecture -L)
-
             if [[ ${#SUPPORTED_ARCHES[@]} -eq 0 ]]; then
               echo "No supported Debian Linux architectures were found." >&2
               exit 1
             fi
-
             for ARCH in "${SUPPORTED_ARCHES[@]}"; do
               INDEX_DIR="dists/stable/main/binary-${ARCH}"
               mkdir -p "$INDEX_DIR"
               dpkg-scanpackages --arch all pool/ > "$INDEX_DIR/Packages"
               gzip -kf "$INDEX_DIR/Packages"
             done
-
             ARCH_LIST="${SUPPORTED_ARCHES[*]}"
             echo "Publishing APT indexes for: ${ARCH_LIST}"
-
             cd dists/stable
             apt-ftparchive \
               -o APT::FTPArchive::Release::Origin="Footdablit2310" \
@@ -156,7 +147,6 @@ jobs:
             printf '%s\n' "${GPG_PASSPHRASE}" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
               --default-key "${KEY_ID}" --clearsign -o InRelease Release
           )
-
           mkdir -p gh-pages/rpm
           cp pam-fprintd-tpm-gnome-keyring-*.rpm gh-pages/rpm/
           createrepo_c gh-pages/rpm
