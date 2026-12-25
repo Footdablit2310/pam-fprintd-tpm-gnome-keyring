@@ -127,16 +127,16 @@ jobs:
               -o APT::FTPArchive::Release::Architectures="all" \
               -o APT::FTPArchive::Release::Components="main" \
               release . > Release
-            gpg --batch --yes --pinentry-mode loopback --passphrase "${GPG_PASSPHRASE}" \
+            printf '%s\\n' "${GPG_PASSPHRASE}" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
               --default-key "${KEY_ID}" -abs -o Release.gpg Release
-            gpg --batch --yes --pinentry-mode loopback --passphrase "${GPG_PASSPHRASE}" \
+            printf '%s\\n' "${GPG_PASSPHRASE}" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
               --default-key "${KEY_ID}" --clearsign -o InRelease Release
           )
 
           mkdir -p gh-pages/rpm
           cp pam-fprintd-tpm-gnome-keyring-*.rpm gh-pages/rpm/
           createrepo_c gh-pages/rpm
-          gpg --batch --yes --pinentry-mode loopback --passphrase "${GPG_PASSPHRASE}" \
+          printf '%s\\n' "${GPG_PASSPHRASE}" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
             --default-key "${KEY_ID}" -abs -o gh-pages/rpm/repodata/repomd.xml.asc \
             gh-pages/rpm/repodata/repomd.xml
           gpg --armor --export "${KEY_ID}" > gh-pages/KEY.gpg
