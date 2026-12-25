@@ -7,7 +7,7 @@ SYSTEMD_CREDS="/usr/bin/systemd-creds"
 KEYRING_DAEMON="/usr/bin/gnome-keyring-daemon"
 
 if [[ "$(id -u)" -eq 0 ]]; then
-    echo "Run this command as the logged-in desktop user, without sudo." >&2
+    echo "Run this as the logged-in desktop user, without administrator privileges." >&2
     exit 1
 fi
 
@@ -17,17 +17,17 @@ if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" && -z "${XDG_RUNTIME_DIR:-}" ]]; then
 fi
 
 if ! command -v sudo >/dev/null 2>&1; then
-    echo "Error: sudo is required to access the root-owned TPM credential." >&2
+    echo "Error: administrator authorization is unavailable." >&2
     exit 1
 fi
 
 if [[ ! -x "$SYSTEMD_CREDS" ]]; then
-    echo "Error: systemd-creds is not installed." >&2
+    echo "Error: the system credential service is unavailable." >&2
     exit 1
 fi
 
 if [[ ! -x "$KEYRING_DAEMON" ]]; then
-    echo "Error: gnome-keyring-daemon is not installed." >&2
+    echo "Error: GNOME Keyring is not installed." >&2
     exit 1
 fi
 
@@ -41,12 +41,11 @@ esac
 
 CRED_FILE="/etc/credstore.encrypted/fprintd-gnome-keyring-${TARGET_USER}.cred"
 if [[ ! -f "$CRED_FILE" ]]; then
-    echo "Error: no sealed keyring credential found for $TARGET_USER." >&2
-    echo "Seal it first with: sudo fprintd-tpm-seal $TARGET_USER" >&2
+    echo "Error: TPM keyring setup has not been completed for this account." >&2
+    echo "Complete the package's first-time setup as an administrator." >&2
     exit 1
 fi
 
-echo "Requesting TPM decryption for $TARGET_USER..."
 sudo -v
 sudo "$SYSTEMD_CREDS" decrypt "$CRED_FILE" - | "$KEYRING_DAEMON" --unlock
 echo "GNOME Keyring unlock request completed."
