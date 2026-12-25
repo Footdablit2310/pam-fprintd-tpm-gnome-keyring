@@ -108,19 +108,19 @@ jobs:
           KEY_ID=$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "sec" { print $5; exit }')
           test -n "${KEY_ID}"
 
-          mkdir -p gh-pages/apt/pool/main gh-pages/apt/dists/stable/main/binary-all
+          mkdir -p gh-pages/apt/pool/main gh-pages/apt/dists/stable/main/binary-amd64
           cp pam-fprintd-tpm-gnome-keyring_*.deb gh-pages/apt/pool/main/
           (
             cd gh-pages/apt
-            dpkg-scanpackages --arch all pool/ > dists/stable/main/binary-all/Packages
-            gzip -kf dists/stable/main/binary-all/Packages
+            dpkg-scanpackages --arch all pool/ > dists/stable/main/binary-amd64/Packages
+            gzip -kf dists/stable/main/binary-amd64/Packages
             cd dists/stable
             apt-ftparchive \
               -o APT::FTPArchive::Release::Origin="Footdablit2310" \
               -o APT::FTPArchive::Release::Label="pam-fprintd-tpm-gnome-keyring" \
               -o APT::FTPArchive::Release::Suite="stable" \
               -o APT::FTPArchive::Release::Codename="stable" \
-              -o APT::FTPArchive::Release::Architectures="all" \
+              -o APT::FTPArchive::Release::Architectures="amd64" \
               -o APT::FTPArchive::Release::Components="main" \
               release . > Release
             printf '%s\n' "${GPG_PASSPHRASE}" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
