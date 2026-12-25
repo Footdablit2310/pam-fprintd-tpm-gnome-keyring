@@ -103,7 +103,7 @@
   </footer>
   <script>
     (() => {
-      const API = "https://api.github.com/repos/Footdablit2310/pam-fprintd-tpm-gnome-keyring/releases?per_page=8";
+      const API = "./releases.json";
       const container = document.getElementById("release-list");
 
       function link(label, url) {
@@ -116,9 +116,7 @@
 
       async function loadReleases() {
         try {
-          const response = await fetch(API, {
-            headers: { Accept: "application/vnd.github+json" }
-          });
+          const response = await fetch(API, { cache: "no-store" });
           if (!response.ok) throw new Error("GitHub returned HTTP " + response.status);
           const releases = await response.json();
           container.replaceChildren();
