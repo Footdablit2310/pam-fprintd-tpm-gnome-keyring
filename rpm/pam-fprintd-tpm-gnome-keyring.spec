@@ -7,7 +7,7 @@ URL:            https://github.com/Footdablit2310/pam-fprintd-tpm-gnome-keyring
 
 BuildArch:      noarch
 
-Requires:       gcc, glibc-devel, pam-devel, systemd >= 250
+Requires:       gcc, glibc-devel, pam-devel, glib2, systemd >= 250
 
 %description
 Lightweight PAM module using systemd-creds to unseal the user's GNOME
