@@ -102,6 +102,16 @@ Otherwise, the credential is sealed to the local TPM without a PCR policy.
 Changes to the TPM, firmware, Secure Boot policy, or boot measurements may
 require sealing the credential again.
 
+## Manually unlock the keyring
+
+To request a manual unlock from an already-running GNOME desktop session, run this as the logged-in user (do not run the command itself with `sudo`):
+
+```sh
+fprintd-tpm-unlock
+```
+
+The command asks `sudo` for permission to decrypt the current user's TPM-sealed credential, then passes the password directly to `gnome-keyring-daemon --unlock` through a pipe. It does not write the password to a file. The user's GNOME session and an existing GNOME Keyring daemon must be running. This is a fallback for manual use; fingerprint-login PAM unlocking remains automatic.
+
 ## PAM configuration
 
 The module must be placed after successful fingerprint authentication and
