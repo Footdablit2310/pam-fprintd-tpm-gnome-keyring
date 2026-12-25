@@ -17,7 +17,7 @@ natively on installation for any CPU architecture.
 %install
 mkdir -p %{buildroot}/usr/src/%{name}
 mkdir -p %{buildroot}/usr/local/bin
-install -m 0644 %{_sourcedir}/pam_fprintd_tpm_gnome_keyring.c %{buildroot}/usr/src/%{name}/
+install -m 0644 %{_sourcedir}/pam_fprintd_tpm_gnome_keyring.c %{_sourcedir}/fprintd-tpm-verify.c %{buildroot}/usr/src/%{name}/
 install -m 0755 %{_sourcedir}/fprintd-tpm-seal %{buildroot}/usr/local/bin/
 install -m 0755 %{_sourcedir}/fprintd-tpm-unlock %{buildroot}/usr/local/bin/
 install -m 0755 %{_sourcedir}/pam-fprintd-tpm-gnome-keyring-install %{buildroot}/usr/local/bin/
@@ -37,6 +37,7 @@ fi
 
 %files
 /usr/src/%{name}/pam_fprintd_tpm_gnome_keyring.c
+/usr/src/%{name}/fprintd-tpm-verify.c
 /usr/local/bin/fprintd-tpm-seal
 /usr/local/bin/fprintd-tpm-unlock
 /usr/local/bin/pam-fprintd-tpm-gnome-keyring-install
