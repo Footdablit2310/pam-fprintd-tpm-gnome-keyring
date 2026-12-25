@@ -81,13 +81,13 @@
       <p>During an interactive installation or upgrade, the shared <code>pam-fprintd-tpm-gnome-keyring-install</code> script compiles the PAM module and presents a numbered list of eligible local desktop accounts.</p>
       <ol>
         <li>Select the account whose GNOME Login Keyring should be unlocked.</li>
-        <li>The installer checks that account's credential specifically. If it already exists, it is preserved and no password prompt appears.</li>
+        <li>The installer checks that account's credential specifically. If it already exists, it asks whether you want to overwrite it. Choosing No preserves it; choosing Yes proceeds with verification and safe replacement.</li>
         <li>If it does not exist, enter that account's GNOME Login Keyring password at the secure local prompt. This may differ from the Linux account password.</li>
         <li>The password is passed directly to TPM credential encryption and is not written to a plaintext file or included in command-line arguments.</li>
       </ol>
       <p>A credential belonging to another account does not skip setup for the selected account. PAM integration is enabled when at least one per-user credential exists. Non-interactive package upgrades do not prompt; they preserve integration for existing credentials.</p>
       <p>First-time setup requires the selected account to have an active GNOME session and running GNOME Keyring daemon. If the Login Keyring is already unlocked, setup asks permission to lock it temporarily; declining aborts setup without creating a credential.</p>
-      <p>The password is verified against the running daemon before TPM encryption. An incorrect password returns to the password prompt; it does not abort package installation. Only a password accepted by GNOME Keyring is sealed to the TPM.</p>
+      <p>The password is verified against the running daemon before TPM encryption. An incorrect password returns to the password prompt; it does not abort package installation. Only a password accepted by GNOME Keyring is sealed to the TPM. When replacing an existing credential, the old file remains intact unless the new credential has been successfully encrypted; replacement is then atomic.</p>
 
       <p>To configure another account later, run <code>sudo /usr/local/bin/pam-fprintd-tpm-gnome-keyring-install</code> in a terminal.</p>
       <p>Installation instructions, build steps, manual credential sealing, PAM configuration examples, and further security notes are maintained in the project README.</p>
