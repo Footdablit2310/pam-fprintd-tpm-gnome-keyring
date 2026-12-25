@@ -1,97 +1,125 @@
-name: Build Packages & Publish Repos
+name: Build Packages and Publish Repositories
+
 on:
-push:
-tags:
-- 'v*'
+  push:
+    tags:
+      - "v*"
+
 permissions:
-contents: write
+  contents: write
+
 jobs:
-build-packages:
-runs-on: ubuntu-latest
-steps:
-- name: Checkout repository
-uses: actions/checkout@v4
-- name: Install build tools (.deb, .rpm, .pkg.tar.zst)
-run: |
-sudo apt-get update
-sudo apt-get install -y dpkg-dev rpm zstd libarchive-tools
-- name: Build .deb and .rpm
-run: |
-VERSION="${GITHUB_REF_NAME#v}"
-sed -i "s/^Version:.*/Version: ${VERSION}/" debian/control
-make PKG_VER="${VERSION}" deb rpm
-- name: Build Arch .pkg.tar.zst
-run: |
-VERSION="${GITHUB_REF_NAME#v}"
-mkdir -p build-arch/pkg/usr/src/pam-fprintd-tpm-gnome-keyring build-arch/pkg/usr/local/bin
-install -m 0644 pam_fprintd_tpm_gnome_keyring.c build-arch/pkg/usr/src/pam-fprintd-tpm-gnome-keyring/
-install -m 0755 fprintd-tpm-seal build-arch/pkg/usr/local/bin/
-install -m 0644 arch/pam-fprintd-tpm-gnome-keyring.install build-arch/pkg/.INSTALL
-cat < build-arch/pkg/.PKGINFO
-pkgname = pam-fprintd-tpm-gnome-keyring
-pkgbase = pam-fprintd-tpm-gnome-keyring
-pkgver = ${VERSION}-1
-pkgdesc = Unlock GNOME Keyring automatically via TPM2 after fprintd login
-url = github.com
-builddate = $(date +%s)
-packager = Footdablit2310
-size = 8192
-arch = any
-license = GPL-2.0-only
-depend = gcc
-depend = pam
-depend = systemd
-PKGINFO
-cd build-arch/pkg
-bsdtar -cf - .PKGINFO .INSTALL usr | zstd -c - > ../../pam-fprintd-tpm-gnome-keyring-${VERSION}-1-any.pkg.tar.zst
-- name: Upload all packages to GitHub Release
-uses: softprops/action-gh-release@v2
-with:
-files: |
-pam-fprintd-tpm-gnome-keyring_.deb
-pam-fprintd-tpm-gnome-keyring-.rpm
-pam-fprintd-tpm-gnome-keyring-*.pkg.tar.zst
-- name: Checkout gh-pages branch
-uses: actions/checkout@v4
-with:
-ref: gh-pages
-path: gh-pages
-continue-on-error: true
-- name: Generate signed APT & DNF repositories
-env:
-GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-run: |
-sudo apt-get install -y apt-utils createrepo-c gnupg
-echo "$GPG_PRIVATE_KEY" | gpg --batch --import
-KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec:/ {print $5; exit}')
-mkdir -p gh-pages/apt/pool/main gh-pages/apt/dists/stable/main/binary-all
-cp pam-fprintd-tpm-gnome-keyring_*.deb gh-pages/apt/pool/main/
-(
-cd gh-pages/apt
-dpkg-scanpackages --arch all pool/ > dists/stable/main/binary-all/Packages
-gzip -k -f dists/stable/main/binary-all/Packages
-cd dists/stable
-apt-ftparchive release 
--o APT::FTPArchive::Release::Origin="Footdablit2310" 
--o APT::FTPArchive::Release::Label="pam-fprintd-tpm-gnome-keyring" 
--o APT::FTPArchive::Release::Suite="stable" 
--o APT::FTPArchive::Release::Codename="stable" 
--o APT::FTPArchive::Release::Architectures="all" 
--o APT::FTPArchive::Release::Components="main" . > Release
-gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" 
---default-key "$KEY_ID" -abs -o Release.gpg Release
-gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" 
---default-key "$KEY_ID" --clearsign -o InRelease Release
-)
-mkdir -p gh-pages/rpm
-cp pam-fprintd-tpm-gnome-keyring-*.rpm gh-pages/rpm/
-createrepo_c gh-pages/rpm
-gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" 
---default-key "$KEY_ID" -abs -o gh-pages/rpm/repodata/repomd.xml.asc gh-pages/rpm/repodata/repomd.xml
-gpg --armor --export "$KEY_ID" > gh-pages/KEY.gpg
-- name: Deploy repositories to GitHub Pages
-uses: peaceiris/actions-gh-pages@v4
-with:
-github_token: ${{ secrets.GITHUB_TOKEN }}
-publish_dir: ./gh-pages
+  build-packages:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev rpm zstd libarchive-tools apt-utils createrepo-c gnupg
+
+      - name: Build Debian and RPM packages
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          sed -i "s/^Version:.*/Version: ${VERSION}/" debian/control
+          make PKG_VER="${VERSION}" deb rpm
+
+      - name: Build Arch package
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          PKG="pam-fprintd-tpm-gnome-keyring"
+          ROOT="build-arch/pkg"
+          mkdir -p "${ROOT}/usr/src/${PKG}" "${ROOT}/usr/local/bin"
+          install -m 0644 pam_fprintd_tpm_gnome_keyring.c "${ROOT}/usr/src/${PKG}/"
+          install -m 0755 fprintd-tpm-seal "${ROOT}/usr/local/bin/"
+          install -m 0644 arch/pam-fprintd-tpm-gnome-keyring.install "${ROOT}/.INSTALL"
+          cat > "${ROOT}/.PKGINFO" <<EOF
+          pkgname = ${PKG}
+          pkgbase = ${PKG}
+          pkgver = ${VERSION}-1
+          pkgdesc = Unlock GNOME Keyring automatically via TPM2 after fprintd login
+          url = https://github.com/Footdablit2310/pam-fprintd-tpm-gnome-keyring
+          builddate = $(date +%s)
+          packager = Footdablit2310
+          size = 8192
+          arch = any
+          license = GPL-2.0-only
+          depend = gcc
+          depend = pam
+          depend = systemd
+          EOF
+          mkdir -p build-arch/out
+          tar -C "${ROOT}" -cf - .PKGINFO .INSTALL usr | zstd -T0 -19 -o "build-arch/out/${PKG}-${VERSION}-1-any.pkg.tar.zst"
+          cp "build-arch/out/${PKG}-${VERSION}-1-any.pkg.tar.zst" .
+
+      - name: Verify package artifacts
+        run: |
+          ls -l pam-fprintd-tpm-gnome-keyring_*.deb
+          ls -l pam-fprintd-tpm-gnome-keyring-*.rpm
+          ls -l pam-fprintd-tpm-gnome-keyring-*-any.pkg.tar.zst
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            pam-fprintd-tpm-gnome-keyring_*.deb
+            pam-fprintd-tpm-gnome-keyring-*.rpm
+            pam-fprintd-tpm-gnome-keyring-*-any.pkg.tar.zst
+
+      - name: Check out package repository branch
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: gh-pages
+          path: gh-pages
+
+      - name: Generate signed APT and RPM repositories
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -eu
+          if [ -z "${GPG_PRIVATE_KEY}" ]; then
+            echo "GPG_PRIVATE_KEY repository secret is required to publish signed package repositories." >&2
+            exit 1
+          fi
+          printf '%s\n' "${GPG_PRIVATE_KEY}" | gpg --batch --import
+          KEY_ID=$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "sec" { print $5; exit }')
+          test -n "${KEY_ID}"
+
+          mkdir -p gh-pages/apt/pool/main gh-pages/apt/dists/stable/main/binary-all
+          cp pam-fprintd-tpm-gnome-keyring_*.deb gh-pages/apt/pool/main/
+          (
+            cd gh-pages/apt
+            dpkg-scanpackages --arch all pool/ > dists/stable/main/binary-all/Packages
+            gzip -kf dists/stable/main/binary-all/Packages
+            cd dists/stable
+            apt-ftparchive \
+              -o APT::FTPArchive::Release::Origin="Footdablit2310" \
+              -o APT::FTPArchive::Release::Label="pam-fprintd-tpm-gnome-keyring" \
+              -o APT::FTPArchive::Release::Suite="stable" \
+              -o APT::FTPArchive::Release::Codename="stable" \
+              -o APT::FTPArchive::Release::Architectures="all" \
+              -o APT::FTPArchive::Release::Components="main" \
+              release . > Release
+            gpg --batch --yes --pinentry-mode loopback --passphrase "${GPG_PASSPHRASE}" \
+              --default-key "${KEY_ID}" -abs -o Release.gpg Release
+            gpg --batch --yes --pinentry-mode loopback --passphrase "${GPG_PASSPHRASE}" \
+              --default-key "${KEY_ID}" --clearsign -o InRelease Release
+          )
+
+          mkdir -p gh-pages/rpm
+          cp pam-fprintd-tpm-gnome-keyring-*.rpm gh-pages/rpm/
+          createrepo_c gh-pages/rpm
+          gpg --batch --yes --pinentry-mode loopback --passphrase "${GPG_PASSPHRASE}" \
+            --default-key "${KEY_ID}" -abs -o gh-pages/rpm/repodata/repomd.xml.asc \
+            gh-pages/rpm/repodata/repomd.xml
+          gpg --armor --export "${KEY_ID}" > gh-pages/KEY.gpg
+
+      - name: Deploy package repositories
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./gh-pages
