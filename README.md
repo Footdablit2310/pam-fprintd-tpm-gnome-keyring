@@ -102,9 +102,23 @@ setup for the selected account.
 
 If the selected account has no credential, the installer securely prompts for
 that account's **GNOME Login Keyring password**. This is not necessarily the
-same as the Linux account password. The password is passed directly to the TPM
-credential-encryption process; it is not placed in command-line arguments or
-written to a plaintext file.
+same as the Linux account password. The password is verified against the
+running GNOME Keyring daemon before it is encrypted for the TPM. If it is
+incorrect, setup displays an error and repeats the password prompt; it does not
+abort package installation. The password is never placed in command-line
+arguments, environment variables, or a plaintext file.
+
+During first-time setup, the selected account must have an active GNOME
+session and a running GNOME Keyring daemon. The installer checks the Login
+Keyring's lock state. If it is unlocked, it asks permission to lock it
+temporarily; declining aborts setup without creating a credential.
+
+The supplied password is checked directly against the running GNOME Keyring
+daemon before TPM encryption. An incorrect password displays an error and
+returns to the password prompt; it does not abort package installation.
+Only a password accepted by the daemon is sealed to the TPM. The verification
+helper communicates with the daemon over its per-user Unix control socket and
+does not put the password in arguments, environment variables, or files.
 
 PAM integration is enabled when at least one per-user credential exists. The
 PAM module selects the credential matching the account authenticating through
