@@ -1,5 +1,4 @@
-
-pam-fprintd-tpm-gnome-keyring
+# pam-fprintd-tpm-gnome-keyring
 
 A minimal, hardened C PAM module (~95 lines) that automatically unlocks GNOME Keyring (gnome-keyring) after fingerprint authentication (fprintd) by unsealing your keyring password from a TPM 2.0 chip via systemd-creds.
 • Works with or without Secure Boot: Automatically detects Secure Boot via EFI variables and binds to PCR 7 when enabled, or falls back to TPM Storage Root Key sealing when disabled.
@@ -11,34 +10,36 @@ Quick Install via Repository (Auto-Updates)
 
 Debian / Ubuntu (apt)
 
-bash curl -fsSL https://github.io | sudo gpg --dearmor -o /usr/share/keyrings/pam-fprintd-tpm-gnome-keyring.gpg && \ echo "deb [signed-by=/usr/share/keyrings/pam-fprintd-tpm-gnome-keyring.gpg] https://github.io stable main" | sudo tee /etc/apt/sources.list.d/pam-fprintd-tpm-gnome-keyring.list && \ sudo apt update && sudo apt install -y pam-fprintd-tpm-gnome-keyring 
+bash```curl -fsSL https://footdablit2310.github.io/pam-fprintd-tpm-gnome-keyring/KEY.gpg | sudo gpg --dearmor -o /usr/share/keyrings/pam-fprintd-tpm-gnome-keyring.gpg && \ echo "deb [signed-by=/usr/share/keyrings/pam-fprintd-tpm-gnome-keyring.gpg] https://footdablit2310.github.io/pam-fprintd-tpm-gnome-keyring/KEY.gpg stable main" | sudo tee /etc/apt/sources.list.d/pam-fprintd-tpm-gnome-keyring.list && \ sudo apt update && sudo apt install -y pam-fprintd-tpm-gnome-keyring```
 (If your Debian system uses su - instead of sudo, switch to root with su - first and run without sudo.)
 
 Fedora / RHEL / openSUSE (dnf)
 
-bash sudo tee /etc/yum.repos.d/pam-fprintd-tpm-gnome-keyring.repo << 'REPO' [pam-fprintd-tpm-gnome-keyring] name=pam-fprintd-tpm-gnome-keyring baseurl=https://github.io enabled=1 gpgcheck=0 repo_gpgcheck=1 gpgkey=https://github.io REPO sudo dnf install -y pam-fprintd-tpm-gnome-keyring 
+bash sudo tee /etc/yum.repos.d/pam-fprintd-tpm-gnome-keyring.repo << 'REPO' [pam-fprintd-tpm-gnome-keyring] name=pam-fprintd-tpm-gnome-keyring baseurl=https://footdablit2310.github.io/pam-fprintd-tpm-gnome-keyring/KEY.gpg enabled=1 gpgcheck=0 repo_gpgcheck=1 gpgkey=https://footdablit2310.github.io/pam-fprintd-tpm-gnome-keyring/KEY.gpg REPO sudo dnf install -y pam-fprintd-tpm-gnome-keyring 
 
 Local Offline Package Install (From GitHub Releases)
 
 • Debian / Ubuntu (apt):
-  bash sudo apt install ./pam-fprintd-tpm-gnome-keyring_0.0.0.1_all.deb   
+  bash```sudo apt install ./pam-fprintd-tpm-gnome-keyring_0.0.0.1_all.deb```
 • Fedora / openSUSE (dnf):
-  bash sudo dnf install ./pam-fprintd-tpm-gnome-keyring-0.0.0.1-1.noarch.rpm   
+  bash```sudo dnf install ./pam-fprintd-tpm-gnome-keyring-0.0.0.1-1.noarch.rpm```   
 • Direct RPM (rpm):
-  bash sudo rpm -Uvh ./pam-fprintd-tpm-gnome-keyring-0.0.0.1-1.noarch.rpm   
+  bash```sudo rpm -Uvh ./pam-fprintd-tpm-gnome-keyring-0.0.0.1-1.noarch.rpm```
 • Arch Linux (pacman):
-  bash sudo pacman -U ./pam-fprintd-tpm-gnome-keyring-0.0.0.1-1-any.pkg.tar.zst   
+  bash```sudo pacman -U ./pam-fprintd-tpm-gnome-keyring-0.0.0.1-1-any.pkg.tar.zst```
 
 Build From Source
 
-bash git clone https://github.com cd pam-fprintd-tpm-gnome-keyring make && sudo make install sudo fprintd-tpm-seal "$USER" 
-Add /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so to /etc/pam.d/gdm-fingerprint immediately after pam_fprintd.so and before pam_gnome_keyring.so:
-text auth    requisite       pam_fprintd.so auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so auth    optional        pam_gnome_keyring.so 
+bash git clone https://github.com/Footdablit2310/pam-fprintd-tpm-gnome-keyring/releases cd pam-fprintd-tpm-gnome-keyring make && sudo make install sudo fprintd-tpm-seal "$USER" 
+Add `/usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so` to `/etc/pam.d/gdm-fingerprint` immediately after `pam_fprintd.so` and before `pam_gnome_keyring.so`:
+text```auth    requisite       pam_fprintd.so
+auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so
+auth    optional        pam_gnome_keyring.so ```
 
 Re-Sealing Your Password
 
 If you change your login/keyring password, toggle Secure Boot, or update your BIOS/UEFI firmware, run:
-bash sudo fprintd-tpm-seal "$USER" 
+bash```sudo fprintd-tpm-seal "$USER"``` 
 
 Security Model
 

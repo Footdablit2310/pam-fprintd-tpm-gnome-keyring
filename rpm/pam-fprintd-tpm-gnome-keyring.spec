@@ -3,7 +3,8 @@ Version:        0.0.0.1
 Release:        1%{?dist}
 Summary:        Unlock GNOME Keyring automatically via TPM2 after fprintd login
 License:        GPL-2.0-only
-URL:            https://github.com
+URL:            https://github.com/Footdablit2310/pam-fprintd-tpm-gnome-keyring
+
 BuildArch:      noarch
 
 Requires:       gcc, glibc-devel, pam-devel, systemd >= 250
