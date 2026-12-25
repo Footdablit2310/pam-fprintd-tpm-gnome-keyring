@@ -1,28 +1,49 @@
 post_install() {
-mkdir -p /usr/local/lib/security
-gcc -fPIC -shared -Wall -Wextra -Werror -O2 /usr/src/pam-fprintd-tpm-gnome-keyring/pam_fprintd_tpm_gnome_keyring.c -o /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so -lpam
-chmod 0755 /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so
-chown root:root /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so
-PAM_FILE="/etc/pam.d/gdm-fingerprint"
-if [ -f "$PAM_FILE" ] && ! grep -q "pam_fprintd_tpm_gnome_keyring.so" "$PAM_FILE"; then
-cp "$PAM_FILE" "${PAM_FILE}.bak.pam-fprintd-tpm"
-sed -i '/pam_fprintd.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$PAM_FILE"
-fi
-if [ -e /dev/tpmrm0 ]; then
-if [ -t 0 ] || [ -e /dev/tty ]; then
-/usr/local/bin/fprintd-tpm-seal </dev/tty >/dev/tty 2>&1 || 
-echo "Note: Run 'sudo fprintd-tpm-seal ' to seal your password."
-else
-echo "Run 'sudo fprintd-tpm-seal ' to seal your password."
-fi
-fi
+    local pam_file="/etc/pam.d/gdm-fingerprint"
+    local target_user=""
+
+    mkdir -p /usr/local/lib/security || return 1
+    gcc -fPIC -shared -Wall -Wextra -Werror -O2 \
+        /usr/src/pam-fprintd-tpm-gnome-keyring/pam_fprintd_tpm_gnome_keyring.c \
+        -o /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so -lpam || return 1
+    chmod 0755 /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so || return 1
+    chown root:root /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so || return 1
+
+    if [ -f "$pam_file" ] && ! grep -q "pam_fprintd_tpm_gnome_keyring.so" "$pam_file"; then
+        cp -n "$pam_file" "${pam_file}.bak.pam-fprintd-tpm" || return 1
+        sed -i '/pam_fprintd\.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$pam_file" || return 1
+    fi
+
+    if [ -e /dev/tpmrm0 ] || [ -e /dev/tpm0 ]; then
+        if { exec 3<>/dev/tty; } 2>/dev/null; then
+            printf "Enter the Linux username whose GNOME Keyring password should be sealed: " >&3
+            if IFS= read -r target_user <&3 && [ -n "$target_user" ]; then
+                if /usr/local/bin/fprintd-tpm-seal "$target_user" <&3 >&3 2>&3; then
+                    :
+                else
+                    printf '%s\n' "Warning: keyring sealing failed. Retry later with: sudo fprintd-tpm-seal <username>" >&3
+                fi
+            else
+                printf '%s\n' "No username entered; keyring sealing skipped. Run 'sudo fprintd-tpm-seal <username>' later." >&3
+            fi
+            exec 3>&-
+        else
+            echo "Non-interactive install detected. Run 'sudo fprintd-tpm-seal <username>' as root to seal your password."
+        fi
+    else
+        echo "Warning: no TPM device found. Ensure TPM 2.0 is enabled in BIOS/UEFI."
+    fi
 }
+
 post_upgrade() {
-post_install
+    post_install
 }
+
 pre_remove() {
-PAM_FILE="/etc/pam.d/gdm-fingerprint"
-[ -f "$PAM_FILE" ] && sed -i '/pam_fprintd_tpm_gnome_keyring.so/d' "$PAM_FILE"
-rm -f /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so
-rmdir --ignore-fail-on-non-empty /usr/local/lib/security 2>/dev/null || true
+    local pam_file="/etc/pam.d/gdm-fingerprint"
+    if [ -f "$pam_file" ]; then
+        sed -i '/pam_fprintd_tpm_gnome_keyring\.so/d' "$pam_file"
+    fi
+    rm -f /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so
+    rmdir --ignore-fail-on-non-empty /usr/local/lib/security 2>/dev/null || true
 }
