@@ -68,10 +68,10 @@ fi
 if has_credential; then
     if [ -f "$PAM_FILE" ] && ! grep -q "pam_fprintd_tpm_gnome_keyring.so" "$PAM_FILE"; then
         cp -n "$PAM_FILE" "$PAM_FILE.bak.pam-fprintd-tpm"
-        sed -i '/pam_fprintd\\.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$PAM_FILE"
+        sed -i '/pam_fprintd\.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$PAM_FILE"
     fi
 elif [ -f "$PAM_FILE" ]; then
-    sed -i '/pam_fprintd_tpm_gnome_keyring\\.so/d' "$PAM_FILE"
+    sed -i '/pam_fprintd_tpm_gnome_keyring\.so/d' "$PAM_FILE"
 fi
 
 %preun
