@@ -150,12 +150,16 @@ fi
 
 while :; do
     echo "Enter the GNOME Login Keyring password for $TARGET_USER."
-    if systemd-ask-password "GNOME Login Keyring password for $TARGET_USER:" |
-       as_target "$VERIFY_TOOL" "$CONTROL_SOCKET"; then
+    if ! PASSWORD=$(systemd-ask-password "GNOME Login Keyring password for $TARGET_USER:"); then
+        echo "Error: password entry was cancelled." >&2
+        exit 1
+    fi
+    if printf '%s\n' "$PASSWORD" | as_target "$VERIFY_TOOL" "$CONTROL_SOCKET"; then
         echo "GNOME Keyring accepted the password."
         break
     else
         VERIFY_STATUS=$?
+        unset PASSWORD
         case "$VERIFY_STATUS" in
             10)
                 echo "Incorrect GNOME Login Keyring password. Please try again." >&2
@@ -174,13 +178,12 @@ done
 
 if [ "$SET_PCR7" -eq 1 ]; then
     echo "Secure Boot is enabled; the credential will be bound to TPM2 PCR 7."
-    systemd-ask-password "Confirm GNOME Login Keyring password for TPM sealing:" |
-        systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=7 - "$CRED_TMP"
+    printf '%s\n' "$PASSWORD" | systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=7 - "$CRED_TMP"
 else
     echo "Secure Boot is not confirmed enabled; the credential will be sealed to this TPM."
-    systemd-ask-password "Confirm GNOME Login Keyring password for TPM sealing:" |
-        systemd-creds encrypt --with-key=tpm2 - "$CRED_TMP"
+    printf '%s\n' "$PASSWORD" | systemd-creds encrypt --with-key=tpm2 - "$CRED_TMP"
 fi
+unset PASSWORD
 
 chmod 0600 "$CRED_TMP"
 chown root:root "$CRED_TMP"
