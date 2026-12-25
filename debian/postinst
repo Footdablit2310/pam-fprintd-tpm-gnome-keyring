@@ -23,18 +23,19 @@ if [ "$1" = "configure" ]; then
 
     if ! has_credential; then
         if [ -e /dev/tpmrm0 ] || [ -e /dev/tpm0 ]; then
-            if [ -r /dev/tty ] && [ -w /dev/tty ]; then
+            if { exec 3<>/dev/tty; } 2>/dev/null; then
                 TARGET_USER=""
-                printf "Enter the Linux username for GNOME Keyring setup: " >/dev/tty
-                if IFS= read -r TARGET_USER </dev/tty && [ -n "$TARGET_USER" ]; then
-                    if /usr/local/bin/fprintd-tpm-seal "$TARGET_USER" </dev/tty >/dev/tty 2>&1; then
+                printf '%s' "Enter the Linux username for GNOME Keyring setup: " >&3
+                if IFS= read -r TARGET_USER <&3 && [ -n "$TARGET_USER" ]; then
+                    if /usr/local/bin/fprintd-tpm-seal "$TARGET_USER" <&3 >&3 2>&3; then
                         :
                     else
-                        echo "Warning: TPM keyring setup did not complete. Fingerprint keyring integration remains disabled." >/dev/tty
+                        echo "Warning: TPM keyring setup did not complete. Fingerprint keyring integration remains disabled." >&3
                     fi
                 else
-                    echo "No username was entered. Fingerprint keyring integration remains disabled." >/dev/tty
+                    echo "No username was entered. Fingerprint keyring integration remains disabled." >&3
                 fi
+                exec 3>&-
             else
                 echo "Interactive TPM keyring setup was skipped; no terminal is available."
             fi
