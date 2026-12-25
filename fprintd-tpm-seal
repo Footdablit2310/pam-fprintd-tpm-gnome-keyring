@@ -1,40 +1,70 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # Copyright (C) 2026 Footdablit2310
-set -e
+set -eu
+umask 077
 
 if [ "$(id -u)" -ne 0 ]; then
-    echo "Error: Run as root (e.g., sudo fprintd-tpm-seal <username>)" >&2
+    echo "Error: run as root (for example: sudo fprintd-tpm-seal <username>)." >&2
     exit 1
 fi
 
-TARGET_USER="${1:-${SUDO_USER}}"
-if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = "root" ]; then
-    TARGET_USER=$(awk -F: '$3 >= 1000 && $3 < 60000 {print $1; exit}' /etc/passwd)
-fi
-
+TARGET_USER="${1:-${SUDO_USER:-}}"
 if [ -z "$TARGET_USER" ]; then
     echo "Usage: fprintd-tpm-seal <username>" >&2
+    exit 2
+fi
+
+case "$TARGET_USER" in
+    *[!A-Za-z0-9_-]*)
+        echo "Error: invalid username." >&2
+        exit 2
+        ;;
+esac
+
+if ! getent passwd "$TARGET_USER" >/dev/null 2>&1; then
+    echo "Error: user '$TARGET_USER' does not exist." >&2
+    exit 2
+fi
+
+if [ ! -x /usr/bin/systemd-creds ]; then
+    echo "Error: /usr/bin/systemd-creds is not installed." >&2
     exit 1
 fi
 
-PCR_OPT="--tpm2-pcrs="
+if [ ! -e /dev/tpmrm0 ] && [ ! -e /dev/tpm0 ]; then
+    echo "Error: no TPM device was found." >&2
+    exit 1
+fi
+
+CRED_DIR="/etc/credstore.encrypted"
+CRED_FILE="$CRED_DIR/fprintd-gnome-keyring-$TARGET_USER.cred"
+mkdir -p "$CRED_DIR"
+chmod 0700 "$CRED_DIR"
+
+# Only bind to PCR 7 when Secure Boot is positively detected as enabled.
+# An absent EFI variable or non-UEFI boot uses TPM-only sealing.
+SET_PCR7=0
 if [ -d /sys/firmware/efi/efivars ]; then
-    SB_VAR=$(find /sys/firmware/efi/efivars -name 'SecureBoot-*' 2>/dev/null | head -n 1)
-    if [ -n "$SB_VAR" ] && [ "$(od -An -t u1 -j 4 -N 1 "$SB_VAR" 2>/dev/null | tr -d ' ')" = "1" ]; then
-        PCR_OPT="--tpm2-pcrs=7"
-        echo "Secure Boot detected: binding TPM2 credential to PCR 7."
-    else
-        echo "Secure Boot disabled: binding TPM2 credential without PCR 7."
+    SB_VAR=$(find /sys/firmware/efi/efivars -maxdepth 1 -name 'SecureBoot-*' -print -quit 2>/dev/null || true)
+    if [ -n "$SB_VAR" ]; then
+        SB_VALUE=$(od -An -t u1 -j 4 -N 1 "$SB_VAR" 2>/dev/null | tr -d '[:space:]' || true)
+        if [ "$SB_VALUE" = "1" ]; then
+            SET_PCR7=1
+        fi
     fi
 fi
 
-mkdir -p /etc/credstore.encrypted
-CRED_FILE="/etc/credstore.encrypted/fprintd-gnome-keyring-${TARGET_USER}.cred"
-
-systemd-ask-password "Enter GNOME Login Keyring password for ${TARGET_USER}:" | \
-    systemd-creds encrypt --with-key=tpm2 "$PCR_OPT" - "$CRED_FILE"
+if [ "$SET_PCR7" -eq 1 ]; then
+    echo "Secure Boot is enabled: sealing with TPM2 PCR 7."
+    systemd-ask-password "Enter GNOME Login Keyring password for $TARGET_USER:" |
+        systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=7 - "$CRED_FILE"
+else
+    echo "Secure Boot is not confirmed enabled: sealing to this TPM without PCR binding."
+    systemd-ask-password "Enter GNOME Login Keyring password for $TARGET_USER:" |
+        systemd-creds encrypt --with-key=tpm2 - "$CRED_FILE"
+fi
 
 chmod 0600 "$CRED_FILE"
 chown root:root "$CRED_FILE"
-echo "Successfully sealed keyring credential to ${CRED_FILE}"
+echo "Successfully sealed the keyring credential for $TARGET_USER."
