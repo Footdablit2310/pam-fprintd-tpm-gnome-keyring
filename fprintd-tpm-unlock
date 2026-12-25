@@ -40,12 +40,17 @@ case "$TARGET_USER" in
 esac
 
 CRED_FILE="/etc/credstore.encrypted/fprintd-gnome-keyring-${TARGET_USER}.cred"
-if [[ ! -f "$CRED_FILE" ]]; then
-    echo "Error: TPM keyring setup has not been completed for this account." >&2
-    echo "Complete the package's first-time setup as an administrator." >&2
+
+# The credential directory is intentionally root-only (0700), so an ordinary
+# user cannot stat or traverse it. Check for the per-user file as root rather
+# than mistaking a permissions denial for an incomplete setup.
+sudo -v
+if ! sudo test -f "$CRED_FILE" || ! sudo test -r "$CRED_FILE"; then
+    echo "Error: no readable TPM keyring credential was found for this account." >&2
+    echo "If setup was completed, verify that the credential exists at:" >&2
+    echo "  $CRED_FILE" >&2
     exit 1
 fi
 
-sudo -v
 sudo "$SYSTEMD_CREDS" decrypt "$CRED_FILE" - | "$KEYRING_DAEMON" --unlock
 echo "GNOME Keyring unlock request completed."
