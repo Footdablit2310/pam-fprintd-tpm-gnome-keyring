@@ -15,6 +15,7 @@ $(MOD_NAME).so: $(MOD_NAME).c
 install: $(MOD_NAME).so
 	install -d $(DESTDIR)/usr/local/lib/security
 	install -d $(DESTDIR)/usr/local/bin
+	install -d $(DESTDIR)/usr/src/$(PKG_NAME)
 	install -m 0755 $(MOD_NAME).so $(DESTDIR)/usr/local/lib/security/
 	install -m 0755 fprintd-tpm-seal $(DESTDIR)/usr/local/bin/
 	install -m 0755 fprintd-tpm-unlock $(DESTDIR)/usr/local/bin/
