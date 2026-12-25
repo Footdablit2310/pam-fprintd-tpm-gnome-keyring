@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to build and publish (for example v0.1.0)"
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -11,9 +17,19 @@ permissions:
 jobs:
   build-packages:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Validate release tag
+        run: |
+          set -eu
+          case "${RELEASE_TAG}" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "Release tag must look like v1.2.3" >&2; exit 1 ;;
+          esac
 
       - name: Install build tools
         run: |
@@ -22,13 +38,13 @@ jobs:
 
       - name: Build Debian and RPM packages
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${RELEASE_TAG#v}"
           sed -i "s/^Version:.*/Version: ${VERSION}/" debian/control
           make PKG_VER="${VERSION}" deb rpm
 
       - name: Build Arch package
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION="${RELEASE_TAG#v}"
           PKG="pam-fprintd-tpm-gnome-keyring"
           ROOT="build-arch/pkg"
           mkdir -p "${ROOT}/usr/src/${PKG}" "${ROOT}/usr/local/bin"
@@ -63,6 +79,8 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: main
           files: |
             pam-fprintd-tpm-gnome-keyring_*.deb
             pam-fprintd-tpm-gnome-keyring-*.rpm
