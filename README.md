@@ -96,9 +96,12 @@ displays a numbered list of eligible local desktop accounts. Select the account
 whose GNOME Login Keyring should be unlocked.
 
 The installer checks the credential for the selected account specifically.
-If that account already has a credential, it is preserved and no password
-prompt is shown. A credential belonging to another account does not suppress
-setup for the selected account.
+If that account already has a credential, the installer asks whether you want
+to overwrite it. Choosing No preserves the credential and treats that account's
+setup as complete. Choosing Yes verifies the new password and encrypts a
+replacement to a temporary file before atomically replacing the old credential.
+A credential belonging to another account does not suppress setup for the
+selected account.
 
 If the selected account has no credential, the installer securely prompts for
 that account's **GNOME Login Keyring password**. This is not necessarily the
@@ -125,8 +128,9 @@ does not put the password in arguments, environment variables, or files.
 PAM integration is enabled when at least one per-user credential exists. The
 PAM module selects the credential matching the account authenticating through
 GDM; accounts without a credential are left unaffected. If setup is skipped or
-fails and no credential exists, integration remains disabled. Existing
-credentials are never overwritten.
+fails and no credential exists, integration remains disabled. Existing credentials are never overwritten without an explicit confirmation.
+If replacement verification or TPM encryption fails, the old credential remains
+in place.
 
 Package managers may run installation hooks without an interactive terminal.
 In that case, the installer does not prompt or create credentials; it preserves
@@ -190,7 +194,7 @@ existing account, password, and session rules.
 ## Possible Problems
 
 - If fingerprint keyring integration remains disabled, check that a TPM device is available and that a credential exists for the intended account in `/etc/credstore.encrypted/`.
-- If you selected the wrong account or need to replace its credential, run `sudo fprintd-tpm-seal <username>` as root. Existing credentials are deliberately not overwritten; remove only that account's specific old credential if you intentionally want to replace it.
+- To replace an existing credential interactively, rerun the installer and answer Yes to its overwrite question. The manual helper also supports explicit replacement with `sudo fprintd-tpm-seal --overwrite <username>`; it keeps the old credential until the new one has been verified and encrypted successfully.
 
 ## License
 
