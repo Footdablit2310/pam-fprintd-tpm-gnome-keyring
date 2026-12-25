@@ -33,6 +33,13 @@
     p, li { color: #cbd5e1; line-height: 1.7; }
     ol { padding-left: 1.4rem; }
     code { padding: .15rem .35rem; border-radius: .3rem; background: #1e293b; color: #e2e8f0; }
+    .release-list { display: grid; gap: 1rem; }
+    .release { padding: 1rem; border: 1px solid #334155; border-radius: .7rem; }
+    .release h3 { margin: 0 0 .35rem; font-size: 1.05rem; }
+    .release-meta { margin: 0 0 .8rem; color: #94a3b8; font-size: .9rem; }
+    .assets { display: flex; flex-wrap: wrap; gap: .55rem 1rem; }
+    .assets a { overflow-wrap: anywhere; }
+    .muted { color: #94a3b8; }
     footer { padding: 1.5rem 0 3rem; border-top: 1px solid #334155; color: #94a3b8; font-size: .9rem; }
   </style>
 </head>
@@ -47,6 +54,14 @@
     </div>
   </header>
   <main class="wrap">
+    <section id="releases">
+      <h2>Releases</h2>
+      <p class="muted">Release versions and downloadable packages are loaded directly from GitHub Releases.</p>
+      <div id="release-list" class="release-list" aria-live="polite">
+        <p class="muted">Loading releases…</p>
+      </div>
+      <p><a href="https://github.com/Footdablit2310/pam-fprintd-tpm-gnome-keyring/releases">View all releases on GitHub</a></p>
+    </section>
     <section>
       <h2>How it works</h2>
       <ol>
@@ -74,5 +89,77 @@
   <footer>
     <div class="wrap">Open source · <a href="https://github.com/Footdablit2310/pam-fprintd-tpm-gnome-keyring">Footdablit2310 on GitHub</a></div>
   </footer>
+  <script>
+    (() => {
+      const API = "https://api.github.com/repos/Footdablit2310/pam-fprintd-tpm-gnome-keyring/releases?per_page=8";
+      const container = document.getElementById("release-list");
+
+      function link(label, url) {
+        const anchor = document.createElement("a");
+        anchor.textContent = label;
+        anchor.href = url;
+        anchor.rel = "noopener noreferrer";
+        return anchor;
+      }
+
+      async function loadReleases() {
+        try {
+          const response = await fetch(API, {
+            headers: { Accept: "application/vnd.github+json" }
+          });
+          if (!response.ok) throw new Error("GitHub returned HTTP " + response.status);
+          const releases = await response.json();
+          container.replaceChildren();
+
+          if (!Array.isArray(releases) || releases.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "muted";
+            empty.textContent = "No published releases yet.";
+            container.append(empty);
+            return;
+          }
+
+          for (const release of releases) {
+            const card = document.createElement("article");
+            card.className = "release";
+
+            const heading = document.createElement("h3");
+            heading.append(link(release.name || release.tag_name, release.html_url));
+
+            const meta = document.createElement("p");
+            meta.className = "release-meta";
+            const date = release.published_at
+              ? new Date(release.published_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })
+              : "Publication date unavailable";
+            meta.textContent = release.tag_name + " · " + date + (release.prerelease ? " · Pre-release" : "");
+
+            card.append(heading, meta);
+
+            if (release.body) {
+              const notes = document.createElement("p");
+              notes.textContent = release.body.length > 360 ? release.body.slice(0, 357) + "…" : release.body;
+              card.append(notes);
+            }
+
+            const assets = document.createElement("div");
+            assets.className = "assets";
+            for (const asset of (release.assets || [])) {
+              assets.append(link(asset.name, asset.browser_download_url));
+            }
+            if (assets.childNodes.length) card.append(assets);
+
+            container.append(card);
+          }
+        } catch (error) {
+          const message = document.createElement("p");
+          message.className = "muted";
+          message.textContent = "Could not load releases right now. You can still browse them on GitHub.";
+          container.replaceChildren(message);
+        }
+      }
+
+      loadReleases();
+    })();
+  </script>
 </body>
 </html>
