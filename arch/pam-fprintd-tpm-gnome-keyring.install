@@ -1,37 +1,45 @@
 post_install() {
     local pam_file="/etc/pam.d/gdm-fingerprint"
-    local target_user=""
+    local out_dir="/usr/local/lib/security"
+    local out_so="$out_dir/pam_fprintd_tpm_gnome_keyring.so"
+    local src_file="/usr/src/pam-fprintd-tpm-gnome-keyring/pam_fprintd_tpm_gnome_keyring.c"
+    local credential=""
 
-    mkdir -p /usr/local/lib/security || return 1
-    gcc -fPIC -shared -Wall -Wextra -Werror -O2 \
-        /usr/src/pam-fprintd-tpm-gnome-keyring/pam_fprintd_tpm_gnome_keyring.c \
-        -o /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so -lpam || return 1
-    chmod 0755 /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so || return 1
-    chown root:root /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so || return 1
+    mkdir -p "$out_dir" || return 1
+    gcc -fPIC -shared -Wall -Wextra -Werror -O2 "$src_file" -o "$out_so" -lpam || return 1
+    chmod 0755 "$out_so" || return 1
+    chown root:root "$out_so" || return 1
 
-    if [ -f "$pam_file" ] && ! grep -q "pam_fprintd_tpm_gnome_keyring.so" "$pam_file"; then
-        cp -n "$pam_file" "${pam_file}.bak.pam-fprintd-tpm" || return 1
-        sed -i '/pam_fprintd\.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$pam_file" || return 1
+    credential=$(find /etc/credstore.encrypted -maxdepth 1 -type f -name 'fprintd-gnome-keyring-*.cred' -print -quit 2>/dev/null)
+
+    if [ -z "$credential" ]; then
+        if [ -e /dev/tpmrm0 ] || [ -e /dev/tpm0 ]; then
+            if { exec 3<>/dev/tty; } 2>/dev/null; then
+                local target_user=""
+                printf '%s' "Enter the Linux username for GNOME Keyring setup: " >&3
+                if IFS= read -r target_user <&3 && [ -n "$target_user" ]; then
+                    if /usr/local/bin/fprintd-tpm-seal "$target_user" <&3 >&3 2>&3; then
+                        credential=$(find /etc/credstore.encrypted -maxdepth 1 -type f -name 'fprintd-gnome-keyring-*.cred' -print -quit 2>/dev/null)
+                    else
+                        printf '%s\n' "TPM keyring setup did not complete. Fingerprint keyring integration remains disabled." >&3
+                    fi
+                else
+                    printf '%s\n' "No username was entered. Fingerprint keyring integration remains disabled." >&3
+                fi
+                exec 3>&-
+            else
+                echo "Interactive TPM keyring setup was skipped; no terminal is available."
+            fi
+        else
+            echo "No TPM device was found; fingerprint keyring integration remains disabled."
+        fi
     fi
 
-    if [ -e /dev/tpmrm0 ] || [ -e /dev/tpm0 ]; then
-        if { exec 3<>/dev/tty; } 2>/dev/null; then
-            printf "Enter the Linux username whose GNOME Keyring password should be sealed: " >&3
-            if IFS= read -r target_user <&3 && [ -n "$target_user" ]; then
-                if /usr/local/bin/fprintd-tpm-seal "$target_user" <&3 >&3 2>&3; then
-                    :
-                else
-                    printf '%s\n' "Warning: keyring sealing failed. Retry later with: sudo fprintd-tpm-seal <username>" >&3
-                fi
-            else
-                printf '%s\n' "No username entered; keyring sealing skipped. Run 'sudo fprintd-tpm-seal <username>' later." >&3
-            fi
-            exec 3>&-
-        else
-            echo "Non-interactive install detected. Run 'sudo fprintd-tpm-seal <username>' as root to seal your password."
-        fi
-    else
-        echo "Warning: no TPM device found. Ensure TPM 2.0 is enabled in BIOS/UEFI."
+    if [ -n "$credential" ] && [ -f "$pam_file" ] && ! grep -q "pam_fprintd_tpm_gnome_keyring.so" "$pam_file"; then
+        cp -n "$pam_file" "${pam_file}.bak.pam-fprintd-tpm" || return 1
+        sed -i '/pam_fprintd\.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$pam_file" || return 1
+    elif [ -z "$credential" ] && [ -f "$pam_file" ]; then
+        sed -i '/pam_fprintd_tpm_gnome_keyring\.so/d' "$pam_file" || return 1
     fi
 }
 
