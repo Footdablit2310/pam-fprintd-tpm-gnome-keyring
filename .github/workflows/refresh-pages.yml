@@ -1,5 +1,5 @@
-# Deploy the current website from main together with package repositories from gh-pages.
-name: Refresh GitHub Pages from main/index.html
+# Manually redeploy the current gh-pages branch contents.
+name: Refresh GitHub Pages from gh-pages
 
 on:
   workflow_dispatch:
@@ -20,50 +20,18 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout website source
-        uses: actions/checkout@v4
-        with:
-          path: website
-
-      - name: Checkout package repository
+      - name: Checkout Pages branch
         uses: actions/checkout@v4
         with:
           ref: gh-pages
-          path: package-repo
-          persist-credentials: false
 
-      - name: Assemble Pages site
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Prepare Pages artifact
         run: |
           set -euo pipefail
           mkdir -p public
-
-          # Start with package files, then overlay the website. This ordering
-          # ensures main/index.html always replaces the older gh-pages copy.
-          cp -a package-repo/. public/
-          cp -a website/. public/
+          cp -a . public/
           rm -rf public/.git public/.github
-
-          # Generate release metadata during deployment so the browser does
-          # not depend on the unauthenticated GitHub API or its rate limits.
-          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate |
-            jq -s 'add | map({
-              name: .name,
-              tag_name: .tag_name,
-              html_url: .html_url,
-              published_at: .published_at,
-              prerelease: .prerelease,
-              body: .body,
-              assets: [.assets[]? | {
-                name: .name,
-                browser_download_url: .browser_download_url
-              }]
-            })' > public/releases.json
-
           test -s public/index.html
-          test -s public/releases.json
-          jq -e 'type == "array"' public/releases.json >/dev/null
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
