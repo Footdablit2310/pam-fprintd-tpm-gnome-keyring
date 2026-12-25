@@ -27,37 +27,51 @@ OUT_DIR="/usr/local/lib/security"
 OUT_SO="$OUT_DIR/pam_fprintd_tpm_gnome_keyring.so"
 SRC_FILE="/usr/src/%{name}/pam_fprintd_tpm_gnome_keyring.c"
 PAM_FILE="/etc/pam.d/gdm-fingerprint"
-TARGET_USER=""
+CRED_DIR="/etc/credstore.encrypted"
 
-echo "Compiling pam_fprintd_tpm_gnome_keyring.so natively for $(uname -m)..."
+has_credential() {
+    for credential in "$CRED_DIR"/fprintd-gnome-keyring-*.cred; do
+        [ -f "$credential" ] && return 0
+    done
+    return 1
+}
+
+echo "Compiling the fingerprint keyring module for $(uname -m)..."
 mkdir -p "$OUT_DIR"
 gcc -fPIC -shared -Wall -Wextra -Werror -O2 "$SRC_FILE" -o "$OUT_SO" -lpam
 chmod 0755 "$OUT_SO"
 chown root:root "$OUT_SO"
 
-if [ -f "$PAM_FILE" ] && ! grep -q "pam_fprintd_tpm_gnome_keyring.so" "$PAM_FILE"; then
-    cp -n "$PAM_FILE" "$PAM_FILE.bak.pam-fprintd-tpm"
-    sed -i '/pam_fprintd\.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$PAM_FILE"
+if ! has_credential; then
+    if [ -e /dev/tpmrm0 ] || [ -e /dev/tpm0 ]; then
+        if { exec 3<>/dev/tty; } 2>/dev/null; then
+            TARGET_USER=""
+            printf '%s' "Enter the Linux username for GNOME Keyring setup: " >&3
+            if IFS= read -r TARGET_USER <&3 && [ -n "$TARGET_USER" ]; then
+                if /usr/local/bin/fprintd-tpm-seal "$TARGET_USER" <&3 >&3 2>&3; then
+                    :
+                else
+                    printf '%s\n' "TPM keyring setup did not complete. Fingerprint keyring integration remains disabled." >&3
+                fi
+            else
+                printf '%s\n' "No username was entered. Fingerprint keyring integration remains disabled." >&3
+            fi
+            exec 3>&-
+        else
+            echo "Interactive TPM keyring setup was skipped; no terminal is available."
+        fi
+    else
+        echo "No TPM device was found; fingerprint keyring integration remains disabled."
+    fi
 fi
 
-if [ -e /dev/tpmrm0 ] || [ -e /dev/tpm0 ]; then
-    if { exec 3<>/dev/tty; } 2>/dev/null; then
-        printf "Enter the Linux username whose GNOME Keyring password should be sealed: " >&3
-        if IFS= read -r TARGET_USER <&3 && [ -n "$TARGET_USER" ]; then
-            if /usr/local/bin/fprintd-tpm-seal "$TARGET_USER" <&3 >&3 2>&3; then
-                :
-            else
-                printf '%s\n' "Warning: keyring sealing failed. Retry later with: sudo fprintd-tpm-seal <username>" >&3
-            fi
-        else
-            printf '%s\n' "No username entered; keyring sealing skipped. Run 'sudo fprintd-tpm-seal <username>' later." >&3
-        fi
-        exec 3>&-
-    else
-        echo "Non-interactive install detected. Run 'sudo fprintd-tpm-seal <username>' as root to seal the password."
+if has_credential; then
+    if [ -f "$PAM_FILE" ] && ! grep -q "pam_fprintd_tpm_gnome_keyring.so" "$PAM_FILE"; then
+        cp -n "$PAM_FILE" "$PAM_FILE.bak.pam-fprintd-tpm"
+        sed -i '/pam_fprintd\\.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$PAM_FILE"
     fi
-else
-    echo "Warning: no TPM device found. Ensure TPM 2.0 is enabled in BIOS/UEFI."
+elif [ -f "$PAM_FILE" ]; then
+    sed -i '/pam_fprintd_tpm_gnome_keyring\\.so/d' "$PAM_FILE"
 fi
 
 %preun
