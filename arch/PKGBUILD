@@ -1,0 +1,15 @@
+pkgname=pam-fprintd-tpm-gnome-keyring
+pkgver=0.0.0.1
+pkgrel=1
+pkgdesc="Unlock GNOME Keyring automatically via TPM2 after fprintd login"
+arch=('any')
+url="github.com"
+license=('GPL-2.0-only')
+depends=('gcc' 'pam' 'systemd')
+install=pam-fprintd-tpm-gnome-keyring.install
+source=('pam_fprintd_tpm_gnome_keyring.c' 'fprintd-tpm-seal')
+sha256sums=('SKIP' 'SKIP')
+package() {
+install -Dm0644 "$srcdir/pam_fprintd_tpm_gnome_keyring.c" "$pkgdir/usr/src/$pkgname/pam_fprintd_tpm_gnome_keyring.c"
+install -Dm0755 "$srcdir/fprintd-tpm-seal" "$pkgdir/usr/local/bin/fprintd-tpm-seal"
+}

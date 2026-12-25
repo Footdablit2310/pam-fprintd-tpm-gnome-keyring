@@ -1,0 +1,33 @@
+#!/bin/sh
+set -e
+
+PAM_FILE="/etc/pam.d/gdm-fingerprint"
+SRC_FILE="/usr/src/pam-fprintd-tpm-gnome-keyring/pam_fprintd_tpm_gnome_keyring.c"
+OUT_DIR="/usr/local/lib/security"
+OUT_SO="${OUT_DIR}/pam_fprintd_tpm_gnome_keyring.so"
+
+if [ "$1" = "configure" ]; then
+    echo "Compiling pam_fprintd_tpm_gnome_keyring.so natively for $(uname -m)..."
+    mkdir -p "$OUT_DIR"
+    gcc -fPIC -shared -Wall -Wextra -Werror -O2 "$SRC_FILE" -o "$OUT_SO" -lpam
+    chmod 0755 "$OUT_SO"
+    chown root:root "$OUT_SO"
+
+    if [ -f "$PAM_FILE" ] && ! grep -q "pam_fprintd_tpm_gnome_keyring.so" "$PAM_FILE"; then
+        cp "$PAM_FILE" "${PAM_FILE}.bak.pam-fprintd-tpm"
+        sed -i '/pam_fprintd\.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$PAM_FILE"
+    fi
+
+    if [ -e /dev/tpmrm0 ]; then
+        if [ -t 0 ] || [ -e /dev/tty ]; then
+            /usr/local/bin/fprintd-tpm-seal </dev/tty >/dev/tty 2>&1 || \
+                echo "Note: Keyring sealing skipped. Run 'fprintd-tpm-seal <username>' as root later."
+        else
+            echo "Non-interactive install detected. Run 'fprintd-tpm-seal <username>' as root to seal your password."
+        fi
+    else
+        echo "Warning: /dev/tpmrm0 not found. Ensure TPM 2.0 is enabled in BIOS/UEFI."
+    fi
+fi
+
+exit 0

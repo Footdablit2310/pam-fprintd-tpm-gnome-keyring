@@ -1,0 +1,7 @@
+*.so
+*.deb
+*.rpm
+.pkg.tar.
+build-deb/
+build-rpm/
+build-arch/

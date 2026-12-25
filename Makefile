@@ -1,0 +1,52 @@
+CC ?= gcc
+CFLAGS ?= -fPIC -shared -Wall -Wextra -Werror -O2
+LDFLAGS ?= -lpam
+PKG_NAME = pam-fprintd-tpm-gnome-keyring
+MOD_NAME = pam_fprintd_tpm_gnome_keyring
+PKG_VER = 0.0.0.1
+
+all: $(MOD_NAME).so
+
+$(MOD_NAME).so: $(MOD_NAME).c
+	$(CC) $(CFLAGS) $< -o $@ $(LDFLAGS)
+
+install: $(MOD_NAME).so
+	install -d $(DESTDIR)/usr/local/lib/security
+	install -d $(DESTDIR)/usr/local/bin
+	install -m 0755 $(MOD_NAME).so $(DESTDIR)/usr/local/lib/security/
+	install -m 0755 fprintd-tpm-seal $(DESTDIR)/usr/local/bin/
+
+deb:
+	rm -rf build-deb
+	mkdir -p build-deb/DEBIAN build-deb/usr/src/$(PKG_NAME) build-deb/usr/local/bin
+	install -m 0644 $(MOD_NAME).c build-deb/usr/src/$(PKG_NAME)/
+	install -m 0755 fprintd-tpm-seal build-deb/usr/local/bin/
+	install -m 0644 debian/control build-deb/DEBIAN/control
+	install -m 0755 debian/postinst build-deb/DEBIAN/postinst
+	install -m 0755 debian/prerm build-deb/DEBIAN/prerm
+	dpkg-deb --build --root-owner-group build-deb $(PKG_NAME)_$(PKG_VER)_all.deb
+	rm -rf build-deb
+
+rpm:
+	rm -rf build-rpm
+	mkdir -p build-rpm/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+	cp $(MOD_NAME).c fprintd-tpm-seal build-rpm/SOURCES/
+	sed "s/^Version:.*/Version:        $(PKG_VER)/" rpm/$(PKG_NAME).spec > build-rpm/SPECS/$(PKG_NAME).spec
+	rpmbuild --define "_topdir $(CURDIR)/build-rpm" -bb build-rpm/SPECS/$(PKG_NAME).spec
+	cp build-rpm/RPMS/noarch/*.rpm .
+	rm -rf build-rpm
+
+arch:
+	rm -rf build-arch
+	mkdir -p build-arch
+	cp $(MOD_NAME).c fprintd-tpm-seal arch/PKGBUILD arch/$(PKG_NAME).install build-arch/
+	sed -i "s/^pkgver=.*/pkgver=$(PKG_VER)/" build-arch/PKGBUILD
+	cd build-arch && makepkg -f
+	cp build-arch/*.pkg.tar.* .
+	rm -rf build-arch
+
+clean:
+	rm -f *.so *.deb *.rpm *.pkg.tar.*
+	rm -rf build-deb build-rpm build-arch
+
+.PHONY: all install deb rpm arch clean

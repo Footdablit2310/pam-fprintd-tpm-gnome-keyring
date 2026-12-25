@@ -1,0 +1,18 @@
+#!/bin/sh
+set -e
+
+PAM_FILE="/etc/pam.d/gdm-fingerprint"
+
+if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
+    if [ -f "$PAM_FILE" ]; then
+        sed -i '/pam_fprintd_tpm_gnome_keyring\.so/d' "$PAM_FILE"
+    fi
+    rm -f /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so
+    rmdir --ignore-fail-on-non-empty /usr/local/lib/security 2>/dev/null || true
+
+    if [ "$1" = "purge" ]; then
+        rm -f /etc/credstore.encrypted/fprintd-gnome-keyring-*.cred
+    fi
+fi
+
+exit 0
