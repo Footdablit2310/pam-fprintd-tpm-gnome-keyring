@@ -1,6 +1,6 @@
 CC ?= gcc
-CFLAGS ?= -fPIC -shared -Wall -Wextra -Werror -O2
-LDFLAGS ?= -lpam
+CFLAGS ?= -fPIC -shared -Wall -Wextra -Werror -O2 -fstack-protector-strong -D_FORTIFY_SOURCE=2
+LDFLAGS ?= -Wl,-z,relro,-z,now -lpam
 PKG_NAME = pam-fprintd-tpm-gnome-keyring
 MOD_NAME = pam_fprintd_tpm_gnome_keyring
 PKG_VER = 0.0.0.1
@@ -29,7 +29,7 @@ deb:
 
 rpm:
 	rm -rf build-rpm
-	mkdir -p build-rpm/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+	mkdir -p build-rpm/BUILD build-rpm/RPMS build-rpm/SOURCES build-rpm/SPECS build-rpm/SRPMS
 	cp $(MOD_NAME).c fprintd-tpm-seal build-rpm/SOURCES/
 	sed "s/^Version:.*/Version:        $(PKG_VER)/" rpm/$(PKG_NAME).spec > build-rpm/SPECS/$(PKG_NAME).spec
 	rpmbuild --define "_topdir $(CURDIR)/build-rpm" -bb build-rpm/SPECS/$(PKG_NAME).spec
