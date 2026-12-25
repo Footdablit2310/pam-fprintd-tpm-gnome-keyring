@@ -1,16 +1,7 @@
 name: Build Packages and Publish Repositories
 
 on:
-  push:
-    tags:
-      - "v*"
-      - "[0-9]*"
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Release tag to build and publish (for example 0.1.0 or v0.1.0)"
-        required: true
-        type: string
 
 permissions:
   contents: write
@@ -19,7 +10,7 @@ jobs:
   build-packages:
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+      VERSION: ${{ vars.VERSION }}
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -30,12 +21,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="${RELEASE_TAG#v}"
-          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Release tag must look like 1.2.3 or v1.2.3" >&2
+          if [[ -z "${VERSION}" ]]; then
+            echo "Repository variable VERSION is required." >&2
             exit 1
           fi
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Repository variable VERSION must look like 1.2.3" >&2
+            exit 1
+          fi
+          echo "Using repository VERSION=$VERSION"
 
       - name: Install build tools
         run: |
