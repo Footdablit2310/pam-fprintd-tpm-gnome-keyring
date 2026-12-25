@@ -110,9 +110,12 @@ if ! has_credential; then
             exec 3>&-
             exit 0
         }
-        if [[ "$SELECTION" =~ ^[0-9]+$ ]] &&
-           (( SELECTION >= 1 && SELECTION <= ${#USERS[@]} )); then
-            break
+        if [[ "$SELECTION" =~ ^[0-9]+$ ]]; then
+            SELECTION_NUM=$((10#$SELECTION))
+            if (( SELECTION_NUM >= 1 && SELECTION_NUM <= ${#USERS[@]} )); then
+                SELECTION="$SELECTION_NUM"
+                break
+            fi
         fi
         printf 'Choose a number from 1 to %d, or q to skip: ' "${#USERS[@]}" >&3
     done
