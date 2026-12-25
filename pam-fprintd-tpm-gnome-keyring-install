@@ -10,6 +10,20 @@ OUT_DIR="/usr/local/lib/security"
 OUT_SO="$OUT_DIR/pam_fprintd_tpm_gnome_keyring.so"
 CRED_DIR="/etc/credstore.encrypted"
 SEAL_TOOL="/usr/local/bin/fprintd-tpm-seal"
+FORCE_CONFIGURE=0
+
+case "${1:-}" in
+    "") ;;
+    --configure) FORCE_CONFIGURE=1 ;;
+    *)
+        echo "Usage: $0 [--configure]" >&2
+        exit 2
+        ;;
+esac
+if (( $# > 1 )); then
+    echo "Usage: $0 [--configure]" >&2
+    exit 2
+fi
 
 if [[ "$(id -u)" -ne 0 ]]; then
     echo "Administrator privileges are required for installation." >&2
@@ -57,6 +71,14 @@ mkdir -p "$OUT_DIR"
 gcc -fPIC -shared -Wall -Wextra -Werror -O2 "$SRC_FILE" -o "$OUT_SO" -lpam
 chmod 0755 "$OUT_SO"
 chown root:root "$OUT_SO"
+
+# Normal package upgrades must not reopen first-time setup. An explicit
+# --configure invocation is reserved for adding/configuring another account.
+if (( FORCE_CONFIGURE == 0 )) && has_credential; then
+    enable_pam_integration
+    echo "An existing TPM keyring credential was found; setup is already complete."
+    exit 0
+fi
 
 # A package manager may run this without a terminal. In that case, retain
 # integration for already-configured users, but never invent a password.
