@@ -116,7 +116,9 @@ temporarily; declining aborts setup without creating a credential.
 The supplied password is checked directly against the running GNOME Keyring
 daemon before TPM encryption. An incorrect password displays an error and
 returns to the password prompt; it does not abort package installation.
-Only a password accepted by the daemon is sealed to the TPM. The verification
+Only a password accepted by the daemon is sealed to the TPM. Declining to lock an
+already-unlocked Login Keyring aborts package setup; no new credential is written
+and PAM integration is not enabled. The verification
 helper communicates with the daemon over its per-user Unix control socket and
 does not put the password in arguments, environment variables, or files.
 
