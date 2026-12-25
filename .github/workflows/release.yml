@@ -104,8 +104,8 @@ jobs:
             echo "GPG_PRIVATE_KEY repository secret is required to publish signed package repositories." >&2
             exit 1
           fi
-          if [ -z "${GPG_PRIVATE_KEY}" ]; then
-            echo "GPG_PRIVATE_KEY is empty. Add the armored private-key export as a repository Actions secret." >&2
+          if [ -z "${GPG_PASSPHRASE}" ]; then
+            echo "GPG_PASSPHRASE repository secret is empty." >&2
             exit 1
           fi
           if [[ "${GPG_PRIVATE_KEY}" != *"-----BEGIN PGP PRIVATE KEY BLOCK-----"* ]]; then
