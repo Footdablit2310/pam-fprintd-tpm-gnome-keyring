@@ -7,10 +7,11 @@ url="https://github.com/Footdablit2310/pam-fprintd-tpm-gnome-keyring"
 license=('GPL-2.0-only')
 depends=('gcc' 'pam' 'systemd')
 install=pam-fprintd-tpm-gnome-keyring.install
-source=('pam_fprintd_tpm_gnome_keyring.c' 'fprintd-tpm-seal' 'fprintd-tpm-unlock')
-sha256sums=('SKIP' 'SKIP' 'SKIP')
+source=('pam_fprintd_tpm_gnome_keyring.c' 'fprintd-tpm-seal' 'fprintd-tpm-unlock' 'pam-fprintd-tpm-gnome-keyring-install')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
 package() {
     install -Dm0644 "$srcdir/pam_fprintd_tpm_gnome_keyring.c" "$pkgdir/usr/src/$pkgname/pam_fprintd_tpm_gnome_keyring.c"
     install -Dm0755 "$srcdir/fprintd-tpm-seal" "$pkgdir/usr/local/bin/fprintd-tpm-seal"
     install -Dm0755 "$srcdir/fprintd-tpm-unlock" "$pkgdir/usr/local/bin/fprintd-tpm-unlock"
+    install -Dm0755 "$srcdir/pam-fprintd-tpm-gnome-keyring-install" "$pkgdir/usr/local/bin/pam-fprintd-tpm-gnome-keyring-install"
 }
