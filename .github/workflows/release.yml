@@ -35,6 +35,7 @@ jobs:
             echo "Release tag must look like 1.2.3 or v1.2.3" >&2
             exit 1
           fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Install build tools
         run: |
@@ -43,13 +44,10 @@ jobs:
 
       - name: Build Debian and RPM packages
         run: |
-          VERSION="${RELEASE_TAG#v}"
-          sed -i "s/^Version:.*/Version: ${VERSION}/" debian/control
-          make PKG_VER="${VERSION}" deb rpm
+          make VERSION="${VERSION}" deb rpm
 
       - name: Build Arch package
         run: |
-          VERSION="${RELEASE_TAG#v}"
           PKG="pam-fprintd-tpm-gnome-keyring"
           ROOT="build-arch/pkg"
           mkdir -p "${ROOT}/usr/src/${PKG}" "${ROOT}/usr/local/bin"
