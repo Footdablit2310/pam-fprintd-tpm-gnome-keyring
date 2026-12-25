@@ -16,18 +16,23 @@ if [[ "$(id -u)" -ne 0 ]]; then
     exit 1
 fi
 
-disable_pam_integration() {
-    if [[ -f "$PAM_FILE" ]]; then
-        sed -i '/pam_fprintd_tpm_gnome_keyring\.so/d' "$PAM_FILE"
-    fi
-}
-
 has_credential() {
     local credential
     for credential in "$CRED_DIR"/fprintd-gnome-keyring-*.cred; do
         [[ -f "$credential" ]] && return 0
     done
     return 1
+}
+
+has_user_credential() {
+    local username="$1"
+    [[ -f "$CRED_DIR/fprintd-gnome-keyring-$username.cred" ]]
+}
+
+disable_pam_integration() {
+    if [[ -f "$PAM_FILE" ]]; then
+        sed -i '/pam_fprintd_tpm_gnome_keyring\.so/d' "$PAM_FILE"
+    fi
 }
 
 enable_pam_integration() {
@@ -47,94 +52,114 @@ enable_pam_integration() {
     echo "Fingerprint GNOME Keyring integration is enabled."
 }
 
-# Keep the hook disabled until the module and a usable TPM credential are ready.
-disable_pam_integration
-
 echo "Compiling the fingerprint keyring module for $(uname -m)..."
 mkdir -p "$OUT_DIR"
 gcc -fPIC -shared -Wall -Wextra -Werror -O2 "$SRC_FILE" -o "$OUT_SO" -lpam
 chmod 0755 "$OUT_SO"
 chown root:root "$OUT_SO"
 
-if ! has_credential; then
-    if [[ ! -e /dev/tpmrm0 && ! -e /dev/tpm0 ]]; then
-        echo "No TPM device was found; fingerprint keyring integration remains disabled."
-        exit 0
+# A package manager may run this without a terminal. In that case, retain
+# integration for already-configured users, but never invent a password.
+if ! { exec 3<>/dev/tty; } 2>/dev/null; then
+    if has_credential; then
+        enable_pam_integration
+    else
+        disable_pam_integration
+        echo "Interactive setup was skipped because no terminal is available; integration remains disabled."
     fi
-
-    if ! { exec 3<>/dev/tty; } 2>/dev/null; then
-        echo "Interactive setup was skipped because no terminal is available."
-        exit 0
-    fi
-
-    UID_MIN="$(awk '$1 == "UID_MIN" { print $2; exit }' /etc/login.defs 2>/dev/null || true)"
-    [[ "$UID_MIN" =~ ^[0-9]+$ ]] || UID_MIN=1000
-
-    USERS=()
-    while IFS=: read -r username _ uid _ _ home shell; do
-        [[ "$uid" =~ ^[0-9]+$ ]] || continue
-        (( uid >= UID_MIN )) || continue
-        [[ -n "$username" && -n "$home" && -d "$home" ]] || continue
-        case "$username" in
-            *[!A-Za-z0-9_-]*) continue ;;
-        esac
-        case "${shell##*/}" in
-            nologin|false) continue ;;
-        esac
-        USERS+=("$username")
-    done < <(getent passwd)
-
-    if (( ${#USERS[@]} == 0 )); then
-        echo "No eligible local desktop accounts were found; integration remains disabled." >&3
-        exec 3>&-
-        exit 0
-    fi
-
-    echo >&3
-    echo "GNOME Keyring setup" >&3
-    echo "Select the local desktop account to configure:" >&3
-    for index in "${!USERS[@]}"; do
-        printf '  %d) %s\n' "$((index + 1))" "${USERS[$index]}" >&3
-    done
-    printf 'Selection (1-%d, or q to skip): ' "${#USERS[@]}" >&3
-
-    while true; do
-        SELECTION=""
-        if ! IFS= read -r SELECTION <&3; then
-            echo "No selection was made; integration remains disabled." >&3
-            exec 3>&-
-            exit 0
-        fi
-        [[ "$SELECTION" == "q" || "$SELECTION" == "Q" ]] && {
-            echo "Setup skipped; integration remains disabled." >&3
-            exec 3>&-
-            exit 0
-        }
-        if [[ "$SELECTION" =~ ^[0-9]+$ ]]; then
-            SELECTION_NUM=$((10#$SELECTION))
-            if (( SELECTION_NUM >= 1 && SELECTION_NUM <= ${#USERS[@]} )); then
-                SELECTION="$SELECTION_NUM"
-                break
-            fi
-        fi
-        printf 'Choose a number from 1 to %d, or q to skip: ' "${#USERS[@]}" >&3
-    done
-
-    TARGET_USER="${USERS[$((SELECTION - 1))]}"
-    printf '\nConfiguring GNOME Login Keyring for %s.\n' "$TARGET_USER" >&3
-    echo "You will be prompted securely for that user's GNOME Login Keyring password." >&3
-
-    if ! "$SEAL_TOOL" "$TARGET_USER" <&3 >&3 2>&3; then
-        echo "TPM keyring setup did not complete; fingerprint keyring integration remains disabled." >&3
-        exec 3>&-
-        exit 0
-    fi
-    exec 3>&-
+    exit 0
 fi
 
+if [[ ! -e /dev/tpmrm0 && ! -e /dev/tpm0 ]]; then
+    if has_credential; then
+        enable_pam_integration
+    else
+        disable_pam_integration
+        echo "No TPM device was found; fingerprint keyring integration remains disabled." >&3
+    fi
+    exec 3>&-
+    exit 0
+fi
+
+UID_MIN="$(awk '$1 == "UID_MIN" { print $2; exit }' /etc/login.defs 2>/dev/null || true)"
+[[ "$UID_MIN" =~ ^[0-9]+$ ]] || UID_MIN=1000
+
+USERS=()
+while IFS=: read -r username _ uid _ _ home shell; do
+    [[ "$uid" =~ ^[0-9]+$ ]] || continue
+    (( uid >= UID_MIN )) || continue
+    [[ -n "$username" && -n "$home" && -d "$home" ]] || continue
+    case "$username" in
+        *[!A-Za-z0-9_-]*) continue ;;
+    esac
+    case "${shell##*/}" in
+        nologin|false) continue ;;
+    esac
+    USERS+=("$username")
+done < <(getent passwd)
+
+if (( ${#USERS[@]} == 0 )); then
+    if has_credential; then
+        enable_pam_integration
+    else
+        disable_pam_integration
+        echo "No eligible local desktop accounts were found; integration remains disabled." >&3
+    fi
+    exec 3>&-
+    exit 0
+fi
+
+echo >&3
+echo "GNOME Keyring setup" >&3
+echo "Select the local desktop account to configure:" >&3
+for index in "${!USERS[@]}"; do
+    printf '  %d) %s\n' "$((index + 1))" "${USERS[$index]}" >&3
+done
+printf 'Selection (1-%d, or q to skip): ' "${#USERS[@]}" >&3
+
+while true; do
+    SELECTION=""
+    if ! IFS= read -r SELECTION <&3; then
+        echo "No selection was made." >&3
+        break
+    fi
+    if [[ "$SELECTION" == "q" || "$SELECTION" == "Q" ]]; then
+        echo "Setup skipped." >&3
+        break
+    fi
+    if [[ "$SELECTION" =~ ^[0-9]+$ ]]; then
+        SELECTION_NUM=$((10#$SELECTION))
+        if (( SELECTION_NUM >= 1 && SELECTION_NUM <= ${#USERS[@]} )); then
+            SELECTION="$SELECTION_NUM"
+            break
+        fi
+    fi
+    printf 'Choose a number from 1 to %d, or q to skip: ' "${#USERS[@]}" >&3
+done
+
+if [[ "$SELECTION" =~ ^[0-9]+$ ]]; then
+    TARGET_USER="${USERS[$((SELECTION - 1))]}"
+    printf '\nConfiguring GNOME Login Keyring for %s.\n' "$TARGET_USER" >&3
+
+    if has_user_credential "$TARGET_USER"; then
+        echo "A TPM credential already exists for $TARGET_USER; it will be preserved." >&3
+    else
+        echo "You will be prompted securely for that user's GNOME Login Keyring password." >&3
+        if ! "$SEAL_TOOL" "$TARGET_USER" <&3 >&3 2>&3; then
+            echo "TPM keyring setup did not complete for $TARGET_USER." >&3
+        fi
+    fi
+fi
+
+exec 3>&-
+
+# PAM uses the login name to select that user's credential. Enable the shared
+# module if at least one per-user credential exists; users without one are
+# harmlessly ignored by the module.
 if has_credential; then
     enable_pam_integration
 else
+    disable_pam_integration
     echo "No TPM keyring credential is available; fingerprint keyring integration remains disabled."
 fi
 
