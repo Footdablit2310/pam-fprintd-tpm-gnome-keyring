@@ -62,14 +62,31 @@ Then install the package using your distribution's package manager.
 
 ## Build from source
 
+The package version has one source of truth: the `VERSION` Make variable/environment
+variable. It defaults to the value declared in `Makefile`, and can be overridden
+without editing package metadata files:
+
 ```sh
 git clone https://github.com/Footdablit2310/pam-fprintd-tpm-gnome-keyring.git
 cd pam-fprintd-tpm-gnome-keyring
+
+# Build using the default version
+make deb rpm arch
+
+# Override the version for this build
+VERSION=1.2.3 make deb rpm arch
+
+# Or pass it directly as a Make variable
+make VERSION=1.2.3 deb rpm arch
+
+# Build and install the PAM module
 make
 sudo make install
 ```
 
 The build requires a C compiler, Linux-PAM development headers and systemd.
+The Debian, RPM and Arch package metadata are generated from the same
+`VERSION` value during packaging.
 
 ## Seal the keyring password
 
@@ -114,7 +131,9 @@ existing account, password, and session rules.
   PAM stack and the user's session, as required for automatic unlocking.
 
 ## Possible Problems
-- If using a APT/RPM install then confirm if it is actually linked to the user, using `fprintd-tpm-seal <username>`
+
+- If using an APT/RPM install, confirm that the credential is linked to the
+  intended user by running `fprintd-tpm-seal <username>` as root.
 
 ## License
 
