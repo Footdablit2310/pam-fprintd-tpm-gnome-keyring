@@ -30,7 +30,7 @@ fi
 
 # Check the account's login environment as that user. This does not imply
 # that a graphical GNOME session is active.
-if ! su - "$TARGET_USER" -s /bin/sh -c 'test -n "$HOME" && test -d "$HOME"'; then
+if ! su - "$TARGET_USER" -c 'test -n "$HOME" && test -d "$HOME"'; then
     echo "Error: could not initialize the account's login environment." >&2
     exit 1
 fi
