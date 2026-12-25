@@ -10,14 +10,9 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 TARGET_USER="${1:-}"
-if [ -z "$TARGET_USER" ]; then
-    echo "Error: no account was specified." >&2
-    exit 2
-fi
-
 case "$TARGET_USER" in
-    *[!A-Za-z0-9_-]*)
-        echo "Error: invalid username." >&2
+    ""|*[!A-Za-z0-9_-]*)
+        echo "Error: specify a valid local account." >&2
         exit 2
         ;;
 esac
@@ -27,33 +22,118 @@ if [ -z "$PASSWD_ENTRY" ]; then
     echo "Error: the specified account does not exist." >&2
     exit 2
 fi
+TARGET_UID=$(printf '%s\n' "$PASSWD_ENTRY" | cut -d: -f3)
+case "$TARGET_UID" in
+    ''|*[!0-9]*) echo "Error: could not determine the account UID." >&2; exit 2 ;;
+esac
 
-# Check the account's login environment as that user. This does not imply
-# that a graphical GNOME session is active.
-if ! su - "$TARGET_USER" -c 'test -n "$HOME" && test -d "$HOME"'; then
-    echo "Error: could not initialize the account's login environment." >&2
+RUNTIME_DIR="/run/user/$TARGET_UID"
+CONTROL_SOCKET="$RUNTIME_DIR/keyring/control"
+DBUS_ADDRESS="unix:path=$RUNTIME_DIR/bus"
+VERIFY_TOOL="/usr/local/bin/fprintd-tpm-verify"
+VERIFY_SOURCE="/usr/src/pam-fprintd-tpm-gnome-keyring/fprintd-tpm-verify.c"
+
+if [ ! -d "$RUNTIME_DIR" ] || [ ! -S "$CONTROL_SOCKET" ] || [ ! -S "$RUNTIME_DIR/bus" ]; then
+    echo "Error: $TARGET_USER must have an active GNOME session with a running GNOME Keyring daemon." >&2
     exit 1
 fi
 
+if ! command -v gdbus >/dev/null 2>&1; then
+    echo "Error: gdbus is required to inspect and safely lock the Login Keyring." >&2
+    exit 1
+fi
 if [ ! -x /usr/bin/systemd-creds ]; then
     echo "Error: the system credential service is unavailable." >&2
     exit 1
 fi
-
 if [ ! -e /dev/tpmrm0 ] && [ ! -e /dev/tpm0 ]; then
     echo "Error: no TPM device was found." >&2
     exit 1
 fi
 
+if [ ! -x "$VERIFY_TOOL" ]; then
+    if [ ! -r "$VERIFY_SOURCE" ]; then
+        echo "Error: the GNOME Keyring password verification helper is missing." >&2
+        exit 1
+    fi
+    cc -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 \
+       "$VERIFY_SOURCE" -o "$VERIFY_TOOL"
+    chmod 0755 "$VERIFY_TOOL"
+    chown root:root "$VERIFY_TOOL"
+fi
+
+as_target() {
+    runuser -u "$TARGET_USER" -- env \
+        HOME="$(printf '%s\n' "$PASSWD_ENTRY" | cut -d: -f6)" \
+        XDG_RUNTIME_DIR="$RUNTIME_DIR" \
+        DBUS_SESSION_BUS_ADDRESS="$DBUS_ADDRESS" "$@"
+}
+
+# Resolve the existing login collection using the Secret Service alias API.
+ALIAS_RESULT=$(as_target gdbus call --session --dest org.freedesktop.secrets \
+    --object-path /org/freedesktop/secrets \
+    --method org.freedesktop.Secret.Service.ReadAlias login 2>/dev/null) || {
+    echo "Error: could not contact the running GNOME Keyring Secret Service." >&2
+    exit 1
+}
+COLLECTION_PATH=$(printf '%s\n' "$ALIAS_RESULT" | sed -n "s/.*objectpath '\([^']*\)'.*/\1/p")
+case "$COLLECTION_PATH" in
+    /org/freedesktop/secrets/collection/*) ;;
+    *) echo "Error: the existing Login Keyring collection could not be located." >&2; exit 1 ;;
+esac
+
+LOCKED_RESULT=$(as_target gdbus call --session --dest org.freedesktop.secrets \
+    --object-path "$COLLECTION_PATH" \
+    --method org.freedesktop.DBus.Properties.Get \
+    org.freedesktop.Secret.Collection Locked 2>/dev/null) || {
+    echo "Error: could not determine whether the Login Keyring is locked." >&2
+    exit 1
+}
+
+case "$LOCKED_RESULT" in
+    *true*)
+        echo "The GNOME Login Keyring is already locked."
+        ;;
+    *false*)
+        printf 'The GNOME Login Keyring is currently unlocked. Lock it temporarily to verify the password? [y/N] '
+        ANSWER=""
+        IFS= read -r ANSWER </dev/tty || ANSWER=""
+        case "$ANSWER" in
+            y|Y|yes|YES)
+                LOCK_RESULT=$(as_target gdbus call --session --dest org.freedesktop.secrets \
+                    --object-path /org/freedesktop/secrets \
+                    --method org.freedesktop.Secret.Service.Lock \
+                    "[$COLLECTION_PATH]" 2>/dev/null) || {
+                    echo "Error: GNOME Keyring could not be locked; setup aborted." >&2
+                    exit 1
+                }
+                case "$LOCK_RESULT" in
+                    *"objectpath '/'"*) ;;
+                    *)
+                        echo "Error: GNOME Keyring requested an interactive lock prompt; setup cannot safely continue." >&2
+                        exit 1
+                        ;;
+                esac
+                ;;
+            *)
+                echo "Setup aborted because the Login Keyring was not locked."
+                exit 1
+                ;;
+        esac
+        ;;
+    *)
+        echo "Error: GNOME Keyring returned an unrecognized lock state." >&2
+        exit 1
+        ;;
+esac
+
 CRED_DIR="/etc/credstore.encrypted"
 CRED_FILE="$CRED_DIR/fprintd-gnome-keyring-$TARGET_USER.cred"
 CRED_TMP="$CRED_FILE.tmp.$$"
-
 if [ -e "$CRED_FILE" ]; then
     echo "A TPM credential is already configured for this account; it was left unchanged."
     exit 0
 fi
-
 mkdir -p "$CRED_DIR"
 chown root:root "$CRED_DIR"
 chmod 0700 "$CRED_DIR"
@@ -64,19 +144,41 @@ if [ -d /sys/firmware/efi/efivars ]; then
     SB_VAR=$(find /sys/firmware/efi/efivars -maxdepth 1 -name 'SecureBoot-*' -print -quit 2>/dev/null || true)
     if [ -n "$SB_VAR" ]; then
         SB_VALUE=$(od -An -t u1 -j 4 -N 1 "$SB_VAR" 2>/dev/null | tr -d '[:space:]' || true)
-        if [ "$SB_VALUE" = "1" ]; then
-            SET_PCR7=1
-        fi
+        [ "$SB_VALUE" = "1" ] && SET_PCR7=1
     fi
 fi
 
+while :; do
+    echo "Enter the GNOME Login Keyring password for $TARGET_USER."
+    if systemd-ask-password "GNOME Login Keyring password for $TARGET_USER:" |
+       as_target "$VERIFY_TOOL" "$CONTROL_SOCKET"; then
+        echo "GNOME Keyring accepted the password."
+        break
+    else
+        VERIFY_STATUS=$?
+        case "$VERIFY_STATUS" in
+            10)
+                echo "Incorrect GNOME Login Keyring password. Please try again." >&2
+                ;;
+            11)
+                echo "Error: the GNOME Keyring daemon is no longer available." >&2
+                exit 1
+                ;;
+            *)
+                echo "Error: GNOME Keyring password verification failed unexpectedly." >&2
+                exit 1
+                ;;
+        esac
+    fi
+done
+
 if [ "$SET_PCR7" -eq 1 ]; then
     echo "Secure Boot is enabled; the credential will be bound to TPM2 PCR 7."
-    systemd-ask-password "Enter the GNOME Login Keyring password for $TARGET_USER:" |
+    systemd-ask-password "Confirm GNOME Login Keyring password for TPM sealing:" |
         systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=7 - "$CRED_TMP"
 else
     echo "Secure Boot is not confirmed enabled; the credential will be sealed to this TPM."
-    systemd-ask-password "Enter the GNOME Login Keyring password for $TARGET_USER:" |
+    systemd-ask-password "Confirm GNOME Login Keyring password for TPM sealing:" |
         systemd-creds encrypt --with-key=tpm2 - "$CRED_TMP"
 fi
 
