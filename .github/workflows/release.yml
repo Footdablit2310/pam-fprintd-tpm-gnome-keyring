@@ -47,6 +47,7 @@ jobs:
           mkdir -p "${ROOT}/usr/src/${PKG}" "${ROOT}/usr/local/bin"
           install -m 0644 pam_fprintd_tpm_gnome_keyring.c "${ROOT}/usr/src/${PKG}/"
           install -m 0755 fprintd-tpm-seal "${ROOT}/usr/local/bin/"
+          install -m 0755 fprintd-tpm-unlock "${ROOT}/usr/local/bin/"
           install -m 0644 arch/pam-fprintd-tpm-gnome-keyring.install "${ROOT}/.INSTALL"
           cat > "${ROOT}/.PKGINFO" <<EOF
           pkgname = ${PKG}
