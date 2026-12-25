@@ -18,15 +18,24 @@ if [ "$1" = "configure" ]; then
         sed -i '/pam_fprintd\.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$PAM_FILE"
     fi
 
-    if [ -e /dev/tpmrm0 ]; then
-        if [ -t 0 ] || [ -e /dev/tty ]; then
-            /usr/local/bin/fprintd-tpm-seal </dev/tty >/dev/tty 2>&1 || \
-                echo "Note: Keyring sealing skipped. Run 'fprintd-tpm-seal <username>' as root later."
+    if [ -e /dev/tpmrm0 ] || [ -e /dev/tpm0 ]; then
+        if [ -r /dev/tty ] && [ -w /dev/tty ]; then
+            TARGET_USER=""
+            printf "Enter the Linux username whose GNOME Keyring password should be sealed: " >/dev/tty
+            if IFS= read -r TARGET_USER </dev/tty && [ -n "$TARGET_USER" ]; then
+                if /usr/local/bin/fprintd-tpm-seal "$TARGET_USER" </dev/tty >/dev/tty 2>&1; then
+                    :
+                else
+                    echo "Warning: keyring sealing failed. You can retry later with: fprintd-tpm-seal <username>" >/dev/tty
+                fi
+            else
+                echo "No username entered; keyring sealing skipped. Run 'fprintd-tpm-seal <username>' as root later." >/dev/tty
+            fi
         else
             echo "Non-interactive install detected. Run 'fprintd-tpm-seal <username>' as root to seal your password."
         fi
     else
-        echo "Warning: /dev/tpmrm0 not found. Ensure TPM 2.0 is enabled in BIOS/UEFI."
+        echo "Warning: no TPM device found. Ensure TPM 2.0 is enabled in BIOS/UEFI."
     fi
 fi
 
