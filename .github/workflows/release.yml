@@ -82,7 +82,7 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.RELEASE_TAG }}
+          tag_name: ${{ env.VERSION }}
           target_commitish: main
           files: |
             pam-fprintd-tpm-gnome-keyring_*.deb
