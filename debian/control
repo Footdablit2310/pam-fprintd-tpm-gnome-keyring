@@ -3,7 +3,7 @@ Version: @VERSION@
 Section: admin
 Priority: optional
 Architecture: all
-Depends: gcc, libc6-dev, libpam0g-dev, systemd (>= 250)
+Depends: gcc, libc6-dev, libpam0g-dev, libglib2.0-bin, systemd (>= 250)
 Maintainer: Footdablit2310 <mandalshritan@gmail.com>
 Description: Unlock GNOME Keyring automatically via TPM2 after fprintd login
  Lightweight PAM module using systemd-creds to unseal the user's GNOME
