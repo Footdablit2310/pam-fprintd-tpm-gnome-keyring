@@ -77,8 +77,15 @@
       <p>Linux-PAM, GDM with the <code>gdm-fingerprint</code> PAM service, fprintd, GNOME Keyring, systemd with <code>systemd-creds</code>, and a working TPM 2.0 device.</p>
     </section>
     <section>
-      <h2>Installation and configuration</h2>
-      <p>Installation instructions, build steps, credential sealing, PAM configuration examples, and security notes are maintained in the project README.</p>
+      <h2>Installation and first-time setup</h2>
+      <p>Install the package using your distribution's package manager. On first installation, the shared <code>pam-fprintd-tpm-gnome-keyring-install</code> script compiles the PAM module and, if a TPM is available and no credential exists yet, presents a numbered list of eligible local desktop accounts.</p>
+      <ol>
+        <li>Select the account whose GNOME Login Keyring should be unlocked.</li>
+        <li>Enter that account's GNOME Login Keyring password at the secure local prompt. This may differ from the Linux account password.</li>
+        <li>The password is passed directly to TPM credential encryption and is not written to a plaintext file or included in command-line arguments.</li>
+      </ol>
+      <p>PAM integration is enabled only after a credential is available. If setup is skipped or fails, integration remains disabled. Existing credentials are preserved, so upgrades do not prompt again.</p>
+      <p>Installation instructions, build steps, manual credential sealing, PAM configuration examples, and further security notes are maintained in the project README.</p>
       <p><a href="https://github.com/Footdablit2310/pam-fprintd-tpm-gnome-keyring/blob/main/README.md">Open the README</a> · <a href="https://github.com/Footdablit2310/pam-fprintd-tpm-gnome-keyring/blob/main/LICENSE">GPL-2.0-only license</a></p>
     </section>
     <section>
