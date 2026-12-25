@@ -88,10 +88,25 @@ The build requires a C compiler, Linux-PAM development headers and systemd.
 The Debian, RPM and Arch package metadata are generated from the same
 `VERSION` value during packaging.
 
-## Seal the keyring password
+## First-time setup
 
-After installation, run the following command as root, replacing the username
-with the account that owns the GNOME Login Keyring:
+During package installation, the shared `pam-fprintd-tpm-gnome-keyring-install`
+script compiles the PAM module and, when a TPM is available and no credential
+has been configured yet, displays a numbered list of eligible local desktop
+accounts. Select the account whose GNOME Login Keyring should be unlocked.
+
+The installer then securely prompts for that account's **GNOME Login Keyring
+password**. This is not necessarily the same as the Linux account password.
+The password is passed directly to the TPM credential-encryption process; it
+is not placed in command-line arguments or written to a plaintext file.
+
+PAM integration is enabled only after a credential is available. If setup is
+skipped or fails, the integration remains disabled. Existing credentials are
+preserved, and package upgrades do not ask for the password again when a
+credential is already present.
+
+If you need to create or replace a credential manually, run the sealing helper
+as root and specify the account:
 
 ```sh
 sudo fprintd-tpm-seal <username>
@@ -142,8 +157,8 @@ existing account, password, and session rules.
 
 ## Possible Problems
 
-- If using an APT/RPM install, confirm that the credential is linked to the
-  intended user by running `fprintd-tpm-seal <username>` as root.
+- If fingerprint keyring integration remains disabled, check that a TPM device is available and that a credential exists for the intended account in `/etc/credstore.encrypted/`.
+- If you selected the wrong account or need to replace its credential, run `sudo fprintd-tpm-seal <username>` as root. Existing credentials are deliberately not overwritten; remove the specific old credential only after deciding that you really want to replace it.
 
 ## License
 
