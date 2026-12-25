@@ -39,8 +39,11 @@ fi
 
 CRED_DIR="/etc/credstore.encrypted"
 CRED_FILE="$CRED_DIR/fprintd-gnome-keyring-$TARGET_USER.cred"
+CRED_TMP="$CRED_FILE.tmp.$$"
 mkdir -p "$CRED_DIR"
+chown root:root "$CRED_DIR"
 chmod 0700 "$CRED_DIR"
+trap 'rm -f "$CRED_TMP"' EXIT HUP INT TERM
 
 # Only bind to PCR 7 when Secure Boot is positively detected as enabled.
 # An absent EFI variable or non-UEFI boot uses TPM-only sealing.
@@ -58,13 +61,14 @@ fi
 if [ "$SET_PCR7" -eq 1 ]; then
     echo "Secure Boot is enabled: sealing with TPM2 PCR 7."
     systemd-ask-password "Enter GNOME Login Keyring password for $TARGET_USER:" |
-        systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=7 - "$CRED_FILE"
+        systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=7 - "$CRED_TMP"
 else
     echo "Secure Boot is not confirmed enabled: sealing to this TPM without PCR binding."
     systemd-ask-password "Enter GNOME Login Keyring password for $TARGET_USER:" |
-        systemd-creds encrypt --with-key=tpm2 - "$CRED_FILE"
+        systemd-creds encrypt --with-key=tpm2 - "$CRED_TMP"
 fi
 
-chmod 0600 "$CRED_FILE"
-chown root:root "$CRED_FILE"
+chmod 0600 "$CRED_TMP"
+chown root:root "$CRED_TMP"
+mv -f "$CRED_TMP" "$CRED_FILE"
 echo "Successfully sealed the keyring credential for $TARGET_USER."
