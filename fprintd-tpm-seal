@@ -5,13 +5,13 @@ set -eu
 umask 077
 
 if [ "$(id -u)" -ne 0 ]; then
-    echo "Error: run as root (for example: sudo fprintd-tpm-seal <username>)." >&2
+    echo "Error: administrator privileges are required for TPM setup." >&2
     exit 1
 fi
 
-TARGET_USER="${1:-${SUDO_USER:-}}"
+TARGET_USER="${1:-}"
 if [ -z "$TARGET_USER" ]; then
-    echo "Usage: fprintd-tpm-seal <username>" >&2
+    echo "Error: no account was specified." >&2
     exit 2
 fi
 
@@ -22,13 +22,21 @@ case "$TARGET_USER" in
         ;;
 esac
 
-if ! getent passwd "$TARGET_USER" >/dev/null 2>&1; then
-    echo "Error: user '$TARGET_USER' does not exist." >&2
+PASSWD_ENTRY=$(getent passwd "$TARGET_USER" 2>/dev/null || true)
+if [ -z "$PASSWD_ENTRY" ]; then
+    echo "Error: the specified account does not exist." >&2
     exit 2
 fi
 
+# Check the account's login environment as that user. This does not imply
+# that a graphical GNOME session is active.
+if ! su - "$TARGET_USER" -s /bin/sh -c 'test -n "$HOME" && test -d "$HOME"'; then
+    echo "Error: could not initialize the account's login environment." >&2
+    exit 1
+fi
+
 if [ ! -x /usr/bin/systemd-creds ]; then
-    echo "Error: /usr/bin/systemd-creds is not installed." >&2
+    echo "Error: the system credential service is unavailable." >&2
     exit 1
 fi
 
@@ -40,13 +48,17 @@ fi
 CRED_DIR="/etc/credstore.encrypted"
 CRED_FILE="$CRED_DIR/fprintd-gnome-keyring-$TARGET_USER.cred"
 CRED_TMP="$CRED_FILE.tmp.$$"
+
+if [ -e "$CRED_FILE" ]; then
+    echo "A TPM credential is already configured for this account; it was left unchanged."
+    exit 0
+fi
+
 mkdir -p "$CRED_DIR"
 chown root:root "$CRED_DIR"
 chmod 0700 "$CRED_DIR"
 trap 'rm -f "$CRED_TMP"' EXIT HUP INT TERM
 
-# Only bind to PCR 7 when Secure Boot is positively detected as enabled.
-# An absent EFI variable or non-UEFI boot uses TPM-only sealing.
 SET_PCR7=0
 if [ -d /sys/firmware/efi/efivars ]; then
     SB_VAR=$(find /sys/firmware/efi/efivars -maxdepth 1 -name 'SecureBoot-*' -print -quit 2>/dev/null || true)
@@ -59,16 +71,20 @@ if [ -d /sys/firmware/efi/efivars ]; then
 fi
 
 if [ "$SET_PCR7" -eq 1 ]; then
-    echo "Secure Boot is enabled: sealing with TPM2 PCR 7."
-    systemd-ask-password "Enter GNOME Login Keyring password for $TARGET_USER:" |
+    echo "Secure Boot is enabled; the credential will be bound to TPM2 PCR 7."
+    systemd-ask-password "Enter the GNOME Login Keyring password for $TARGET_USER:" |
         systemd-creds encrypt --with-key=tpm2 --tpm2-pcrs=7 - "$CRED_TMP"
 else
-    echo "Secure Boot is not confirmed enabled: sealing to this TPM without PCR binding."
-    systemd-ask-password "Enter GNOME Login Keyring password for $TARGET_USER:" |
+    echo "Secure Boot is not confirmed enabled; the credential will be sealed to this TPM."
+    systemd-ask-password "Enter the GNOME Login Keyring password for $TARGET_USER:" |
         systemd-creds encrypt --with-key=tpm2 - "$CRED_TMP"
 fi
 
 chmod 0600 "$CRED_TMP"
 chown root:root "$CRED_TMP"
-mv -f "$CRED_TMP" "$CRED_FILE"
-echo "Successfully sealed the keyring credential for $TARGET_USER."
+mv -n "$CRED_TMP" "$CRED_FILE"
+if [ -e "$CRED_TMP" ]; then
+    echo "Error: a credential appeared during setup; the existing file was preserved." >&2
+    exit 1
+fi
+echo "TPM keyring setup completed for $TARGET_USER."
