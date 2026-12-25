@@ -35,7 +35,7 @@ chmod 0755 "$OUT_SO"
 chown root:root "$OUT_SO"
 
 if [ -f "$PAM_FILE" ] && ! grep -q "pam_fprintd_tpm_gnome_keyring.so" "$PAM_FILE"; then
-    cp -n "$PAM_FILE" "${PAM_FILE}.bak.pam-fprintd-tpm"
+    cp -n "$PAM_FILE" "\${PAM_FILE}.bak.pam-fprintd-tpm"
     sed -i '/pam_fprintd\.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$PAM_FILE"
 fi
 
@@ -46,10 +46,10 @@ if [ -e /dev/tpmrm0 ] || [ -e /dev/tpm0 ]; then
             if /usr/local/bin/fprintd-tpm-seal "$TARGET_USER" <&3 >&3 2>&3; then
                 :
             else
-                printf '%s\\n' "Warning: keyring sealing failed. Retry later with: sudo fprintd-tpm-seal <username>" >&3
+                printf '%s\n' "Warning: keyring sealing failed. Retry later with: sudo fprintd-tpm-seal <username>" >&3
             fi
         else
-            printf '%s\\n' "No username entered; keyring sealing skipped. Run 'sudo fprintd-tpm-seal <username>' later." >&3
+            printf '%s\n' "No username entered; keyring sealing skipped. Run 'sudo fprintd-tpm-seal <username>' later." >&3
         fi
         exec 3>&-
     else
@@ -63,7 +63,7 @@ fi
 if [ "$1" -eq 0 ]; then
     PAM_FILE="/etc/pam.d/gdm-fingerprint"
     if [ -f "$PAM_FILE" ]; then
-        sed -i '/pam_fprintd_tpm_gnome_keyring\\.so/d' "$PAM_FILE"
+        sed -i '/pam_fprintd_tpm_gnome_keyring\.so/d' "$PAM_FILE"
     fi
     rm -f /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so
     rmdir --ignore-fail-on-non-empty /usr/local/lib/security 2>/dev/null || true
