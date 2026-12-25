@@ -134,7 +134,7 @@ case "$LOCKED_RESULT" in
         ;;
 esac
 
-CRED_TMP="$CRED_FILE.tmp.$"
+CRED_TMP="$CRED_FILE.tmp.$$"
 mkdir -p "$CRED_DIR"
 chown root:root "$CRED_DIR"
 chmod 0700 "$CRED_DIR"
