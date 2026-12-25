@@ -1,5 +1,5 @@
 Name:           pam-fprintd-tpm-gnome-keyring
-Version:        0.0.0.1
+Version:        @VERSION@
 Release:        1%{?dist}
 Summary:        Unlock GNOME Keyring automatically via TPM2 after fprintd login
 License:        GPL-2.0-only
@@ -53,7 +53,7 @@ if [ -e /dev/tpmrm0 ] || [ -e /dev/tpm0 ]; then
         fi
         exec 3>&-
     else
-        echo "Non-interactive install detected. Run 'sudo fprintd-tpm-seal <username>' as root to seal your password."
+        echo "Non-interactive install detected. Run 'sudo fprintd-tpm-seal <username>' as root to seal the password."
     fi
 else
     echo "Warning: no TPM device found. Ensure TPM 2.0 is enabled in BIOS/UEFI."
