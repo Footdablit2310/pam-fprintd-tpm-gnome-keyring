@@ -27,6 +27,13 @@ case "$TARGET_UID" in
     ''|*[!0-9]*) echo "Error: could not determine the account UID." >&2; exit 2 ;;
 esac
 
+CRED_DIR="/etc/credstore.encrypted"
+CRED_FILE="$CRED_DIR/fprintd-gnome-keyring-$TARGET_USER.cred"
+if [ -e "$CRED_FILE" ]; then
+    echo "A TPM credential is already configured for this account; it was left unchanged."
+    exit 0
+fi
+
 RUNTIME_DIR="/run/user/$TARGET_UID"
 CONTROL_SOCKET="$RUNTIME_DIR/keyring/control"
 DBUS_ADDRESS="unix:path=$RUNTIME_DIR/bus"
@@ -127,13 +134,7 @@ case "$LOCKED_RESULT" in
         ;;
 esac
 
-CRED_DIR="/etc/credstore.encrypted"
-CRED_FILE="$CRED_DIR/fprintd-gnome-keyring-$TARGET_USER.cred"
-CRED_TMP="$CRED_FILE.tmp.$$"
-if [ -e "$CRED_FILE" ]; then
-    echo "A TPM credential is already configured for this account; it was left unchanged."
-    exit 0
-fi
+CRED_TMP="$CRED_FILE.tmp.$"
 mkdir -p "$CRED_DIR"
 chown root:root "$CRED_DIR"
 chmod 0700 "$CRED_DIR"
