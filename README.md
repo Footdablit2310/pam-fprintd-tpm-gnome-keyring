@@ -90,20 +90,36 @@ The Debian, RPM and Arch package metadata are generated from the same
 
 ## First-time setup
 
-During package installation, the shared `pam-fprintd-tpm-gnome-keyring-install`
-script compiles the PAM module and, when a TPM is available and no credential
-has been configured yet, displays a numbered list of eligible local desktop
-accounts. Select the account whose GNOME Login Keyring should be unlocked.
+During an interactive package installation or upgrade, the shared
+`pam-fprintd-tpm-gnome-keyring-install` script compiles the PAM module and
+displays a numbered list of eligible local desktop accounts. Select the account
+whose GNOME Login Keyring should be unlocked.
 
-The installer then securely prompts for that account's **GNOME Login Keyring
-password**. This is not necessarily the same as the Linux account password.
-The password is passed directly to the TPM credential-encryption process; it
-is not placed in command-line arguments or written to a plaintext file.
+The installer checks the credential for the selected account specifically.
+If that account already has a credential, it is preserved and no password
+prompt is shown. A credential belonging to another account does not suppress
+setup for the selected account.
 
-PAM integration is enabled only after a credential is available. If setup is
-skipped or fails, the integration remains disabled. Existing credentials are
-preserved, and package upgrades do not ask for the password again when a
-credential is already present.
+If the selected account has no credential, the installer securely prompts for
+that account's **GNOME Login Keyring password**. This is not necessarily the
+same as the Linux account password. The password is passed directly to the TPM
+credential-encryption process; it is not placed in command-line arguments or
+written to a plaintext file.
+
+PAM integration is enabled when at least one per-user credential exists. The
+PAM module selects the credential matching the account authenticating through
+GDM; accounts without a credential are left unaffected. If setup is skipped or
+fails and no credential exists, integration remains disabled. Existing
+credentials are never overwritten.
+
+Package managers may run installation hooks without an interactive terminal.
+In that case, the installer does not prompt or create credentials; it preserves
+PAM integration if credentials already exist and otherwise leaves it disabled.
+To configure another account later, run the installer interactively:
+
+```sh
+sudo /usr/local/bin/pam-fprintd-tpm-gnome-keyring-install
+```
 
 If you need to create or replace a credential manually, run the sealing helper
 as root and specify the account:
@@ -158,7 +174,7 @@ existing account, password, and session rules.
 ## Possible Problems
 
 - If fingerprint keyring integration remains disabled, check that a TPM device is available and that a credential exists for the intended account in `/etc/credstore.encrypted/`.
-- If you selected the wrong account or need to replace its credential, run `sudo fprintd-tpm-seal <username>` as root. Existing credentials are deliberately not overwritten; remove the specific old credential only after deciding that you really want to replace it.
+- If you selected the wrong account or need to replace its credential, run `sudo fprintd-tpm-seal <username>` as root. Existing credentials are deliberately not overwritten; remove only that account's specific old credential if you intentionally want to replace it.
 
 ## License
 
