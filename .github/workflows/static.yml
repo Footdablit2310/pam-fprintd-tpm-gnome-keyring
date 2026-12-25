@@ -26,12 +26,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: gh-pages
+          path: pages-source
 
       - name: Prepare Pages artifact
         run: |
           set -euo pipefail
           mkdir -p public
-          cp -a . public/
+          cp -a pages-source/. public/
           rm -rf public/.git public/.github
           test -s public/index.html
 
