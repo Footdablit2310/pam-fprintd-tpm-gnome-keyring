@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc make libpam0g-dev dpkg-dev rpm
+
+      - name: Check shell scripts
+        run: |
+          sh -n fprintd-tpm-seal
+          sh -n debian/postinst
+          sh -n debian/prerm
+          sh -n arch/pam-fprintd-tpm-gnome-keyring.install
+
+      - name: Build PAM module
+        run: make clean all
+
+      - name: Build Debian package
+        run: make deb
+
+      - name: Build RPM package
+        run: make rpm
+
+      - name: Clean generated files
+        if: always()
+        run: make clean
