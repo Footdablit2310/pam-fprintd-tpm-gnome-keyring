@@ -57,7 +57,7 @@ enable_pam_integration() {
 
     # Match only an auth-stack pam_fprintd.so entry. In particular, do not
     # match password pam_fprintd.so or other PAM service sections.
-    if ! grep -Eq '^[[:space:]]*auth[[:space:]].*[[:space:]]pam_fprintd[.]so([[:space:]]|$)' "$PAM_FILE"; then
+    if ! grep -Eq '^[[:space:]]*auth[[:space:]].*pam_fprintd[.]so([[:space:]]|$)' "$PAM_FILE"; then
         echo "An auth-stack fingerprint PAM entry was not found; integration remains disabled."
         return 0
     fi
