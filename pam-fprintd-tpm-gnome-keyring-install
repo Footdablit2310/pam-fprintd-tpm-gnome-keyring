@@ -57,7 +57,7 @@ enable_pam_integration() {
 
     # Match only an auth-stack pam_fprintd.so entry. In particular, do not
     # match password pam_fprintd.so or other PAM service sections.
-    if ! grep -Eq '^[[:space:]]*auth[[:space:]].*[[:space:]]pam_fprintd\\.so([[:space:]]|$)' "$PAM_FILE"; then
+    if ! grep -Eq '^[[:space:]]*auth[[:space:]].*[[:space:]]pam_fprintd[.]so([[:space:]]|$)' "$PAM_FILE"; then
         echo "An auth-stack fingerprint PAM entry was not found; integration remains disabled."
         return 0
     fi
@@ -70,10 +70,10 @@ enable_pam_integration() {
     tmp_file="$(mktemp "${PAM_FILE}.tmp.XXXXXX")"
 
     if ! awk '
-        /pam_fprintd_tpm_gnome_keyring\\.so/ { next }
+        /pam_fprintd_tpm_gnome_keyring[.]so/ { next }
         {
             print
-            if (!inserted && /^[[:space:]]*auth[[:space:]]/ && /pam_fprintd\\.so([[:space:]]|$)/) {
+            if (!inserted && /^[[:space:]]*auth[[:space:]]/ && /pam_fprintd[.]so([[:space:]]|$)/) {
                 print "auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so"
                 inserted = 1
             }
