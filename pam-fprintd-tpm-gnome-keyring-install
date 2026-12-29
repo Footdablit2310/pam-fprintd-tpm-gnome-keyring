@@ -55,15 +55,42 @@ enable_pam_integration() {
         return 0
     }
 
-    if ! grep -q 'pam_fprintd_tpm_gnome_keyring\.so' "$PAM_FILE"; then
-        if ! grep -q 'pam_fprintd\.so' "$PAM_FILE"; then
-            echo "The fingerprint PAM entry was not found; integration remains disabled."
-            return 0
-        fi
-        cp -n "$PAM_FILE" "${PAM_FILE}.bak.pam-fprintd-tpm"
-        sed -i '/pam_fprintd\.so/a auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so' "$PAM_FILE"
+    # Match only an auth-stack pam_fprintd.so entry. In particular, do not
+    # match password pam_fprintd.so or other PAM service sections.
+    if ! grep -Eq '^[[:space:]]*auth[[:space:]].*[[:space:]]pam_fprintd\\.so([[:space:]]|$)' "$PAM_FILE"; then
+        echo "An auth-stack fingerprint PAM entry was not found; integration remains disabled."
+        return 0
     fi
-    echo "Fingerprint GNOME Keyring integration is enabled."
+
+    # Keep a pristine first-install backup, then normalize the file on every
+    # run: remove all old copies (including misplaced/duplicate ones) and add
+    # exactly one copy immediately after the auth pam_fprintd.so entry.
+    cp -n --preserve=all "$PAM_FILE" "${PAM_FILE}.bak.pam-fprintd-tpm"
+    local tmp_file
+    tmp_file="$(mktemp "${PAM_FILE}.tmp.XXXXXX")"
+
+    if ! awk '
+        /pam_fprintd_tpm_gnome_keyring\\.so/ { next }
+        {
+            print
+            if (!inserted && /^[[:space:]]*auth[[:space:]]/ && /pam_fprintd\\.so([[:space:]]|$)/) {
+                print "auth    optional        /usr/local/lib/security/pam_fprintd_tpm_gnome_keyring.so"
+                inserted = 1
+            }
+        }
+        END {
+            if (!inserted) exit 1
+        }
+    ' "$PAM_FILE" > "$tmp_file"; then
+        rm -f "$tmp_file"
+        echo "Could not safely update the fingerprint PAM configuration; leaving it unchanged." >&2
+        return 1
+    fi
+
+    chmod --reference="$PAM_FILE" "$tmp_file"
+    chown --reference="$PAM_FILE" "$tmp_file"
+    mv -f "$tmp_file" "$PAM_FILE"
+    echo "Fingerprint GNOME Keyring integration is enabled (exactly one auth entry)."
 }
 
 echo "Compiling the fingerprint keyring module for $(uname -m)..."
