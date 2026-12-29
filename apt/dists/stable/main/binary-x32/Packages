@@ -1,13 +1,13 @@
 Package: pam-fprintd-tpm-gnome-keyring
-Version: 0.0.0.10
+Version: 0.0.0.11
 Architecture: all
 Maintainer: Footdablit2310 <mandalshritan@gmail.com>
 Depends: gcc, libc6-dev, libpam0g-dev, libglib2.0-bin, systemd (>= 250)
-Filename: pool/main/pam-fprintd-tpm-gnome-keyring_0.0.0.10_all.deb
-Size: 8286
-MD5sum: 990d0b3fc8ada9c9fd5993acb1537d7f
-SHA1: 13edde7f57390ead519a38d44c8d597d8b100728
-SHA256: bb2284e240eaedb99917e687c45eb7f7df441167773e1030de58c0b520bb2606
+Filename: pool/main/pam-fprintd-tpm-gnome-keyring_0.0.0.11_all.deb
+Size: 8794
+MD5sum: 7ef4365a92c4c858dd20beec9fcbfd40
+SHA1: 569d43aa6fd6124876ea26b271cf2fb67bbbbf1b
+SHA256: 3787ba670537b76109e484217bd37da002e7b50def70dbe06b2a88cb92d0993c
 Section: admin
 Priority: optional
 Description: Unlock GNOME Keyring automatically via TPM2 after fprintd login
